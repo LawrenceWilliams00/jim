@@ -6,7 +6,7 @@ const RAMPS = { 1: [[0.6, 6]], 2: [[0.5, 8], [0.75, 4]], 3: [[0.4, 8], [0.6, 5],
 const STEPS = [0.5, 1, 1.25, 2, 2.5, 5, 10];
 const TYPES = ['Working set', 'Drop set', 'To failure'];
 const STORE = 'jim.v3';
-const APP_VERSION = '1.0.0'; // keep in step with package.json
+const APP_VERSION = '0.0.1'; // keep in step with package.json
 // The Android app runs this same code inside a Capacitor shell, with native plugins for what a web page can't do.
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.registerPlugin && CAP.isNativePlatform());
 const plugs = {};

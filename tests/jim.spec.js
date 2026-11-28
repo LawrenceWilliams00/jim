@@ -1127,7 +1127,7 @@ test.describe('the Android app', () => {
     await expect(page.locator('.sheet')).toContainText('Jim saves a backup to Documents/Jim after every workout');
     await tap('Close');
     await tap('Settings');
-    await expect(page.locator('.version')).toHaveText('Jim 1.0.0 · Android app');
+    await expect(page.locator('.version')).toHaveText('Jim 0.0.1 · Android app');
     await expect(page.locator('.srow', { hasText: 'Alerts when the phone’s locked' })).toContainText('Can be late');
   });
 });

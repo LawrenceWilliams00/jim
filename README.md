@@ -42,7 +42,7 @@ The app is the same code in a [Capacitor](https://capacitorjs.com) shell (`andro
 
 **Moving your data in from the website:** on the website, **Backup → Download backup**; in the app, **Backup → Restore from a file** and pick that file. The app and the website keep separate data.
 
-**A new version:** bump `version` in `package.json` and `APP_VERSION` in `app.js` (a test checks they match), push, then tag it: `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions builds a signed APK and attaches it to that release. Pushes to `main` that touch the app build an APK too, as a check, under the run's artifacts.
+**A new version:** on GitHub, **Releases → Draft a new release**, type a new tag like `v0.0.2`, and publish. GitHub Actions builds a signed APK at that version (from the tag) and attaches it to the release; it takes about 5 minutes. To rebuild a release's APK, run the **Android app** workflow by hand with its tag. Also set `version` in `package.json` and `APP_VERSION` in `app.js` to match (a test checks they agree): the website shows it in Settings. Pushes to `main` that touch the app build an APK too, as a check, under the run's artifacts.
 
 **Signing:** every APK is signed with `android/jim-release.p12` so it can install over the last one. That file is encrypted (AES-256); its password is the `JIM_KEYSTORE_PASSWORD` secret under **Settings → Secrets and variables → Actions**. Keep a copy of the password somewhere safe: without it, a new APK can't update the installed app, and you'd have to uninstall it and restore from a backup.
 
