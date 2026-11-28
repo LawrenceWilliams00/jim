@@ -524,15 +524,16 @@ const PASTE_PLAN_EXAMPLE = JSON.stringify({
   routines: [
     { name: 'Push', items: [{ exercise: 'Bench press', equipment: 'barbell', sets: 4, reps: '4-6', rest: 180, warmups: 3 }, { exercise: 'Incline dumbbell press', equipment: 'dumbbell', sets: 3, reps: '8-12', rest: 120 }, { superset: [{ exercise: 'Lateral raise', sets: 3, reps: '12-15' }, { exercise: 'Triceps pushdown', sets: 3, reps: '10-12' }], rest: 90 }] },
     { name: 'Pull', items: [{ exercise: 'Deadlift', equipment: 'barbell', sets: 3, reps: '3-5', rest: 180, warmups: 3 }, { exercise: 'Lat pulldown', equipment: 'machine', sets: 3, reps: '8-12', rest: 120 }, { exercise: 'Curl', sets: 3, reps: '10-12', rest: 60 }] },
-    { name: 'Legs', items: [{ checklist: 'Warm-up', items: [{ text: 'Bike', timer: 5 }] }, { exercise: 'Back squat', equipment: 'barbell', sets: 3, reps: '5-8', rest: 180, warmups: 4 }, { exercise: 'Leg curl', equipment: 'machine', sets: 3, reps: '10-12', rest: 90 }] },
+    { name: 'Legs', items: [{ checklist: 'Warm-up', items: [{ text: 'Bike', timer: '5 min' }, { text: 'Wall handstand hold', timer: '30s', rounds: 3 }] }, { exercise: 'Back squat', equipment: 'barbell', sets: 3, reps: '5-8', rest: 180, warmups: 4 }, { exercise: 'Leg curl', equipment: 'machine', sets: 3, reps: '10-12', rest: 90 }] },
   ],
 }, null, 2);
 const PASTE_EXAMPLE = JSON.stringify({
   name: 'Push day',
   items: [
     { checklist: 'Warm-up', items: [{ text: 'Easy bike', timer: 5 }, 'Band pull-aparts | 2 × 15'] },
-    { exercise: 'Bench press', sets: 4, reps: '4-6', rest: '3:00', warmups: 3, notes: 'Pause the first rep' },
-    { exercise: 'Incline dumbbell press', sets: 3, reps: '8-12', rest: 120 },
+    { exercise: 'Bench press', equipment: 'barbell', sets: 1, reps: '4-6', rest: '4:00', warmups: 4 },
+    { exercise: 'Bench press', sets: 3, reps: '8-10', rest: '2:30' },
+    { exercise: 'Incline dumbbell press', equipment: 'dumbbell', sets: 3, reps: '8-12', rest: 120, notes: 'Bench at 30°' },
     { superset: [{ exercise: 'Lateral raise', sets: 3, reps: '12-15' }, { exercise: 'Triceps pushdown', sets: 3, reps: '10-12' }], rest: 90 },
   ],
 }, null, 2);
@@ -575,13 +576,22 @@ function liftFrom(x, label) {
   const step = numOf(firstOf(x, ['step', 'increment', 'kg_step'])); if (step) p.step = clamp(step, 0.25, 50);
   return p;
 }
+// A checklist item: text ("Name | detail"), ticks ("rounds": 3), or a timer, with rounds for holds (3 × 30 s).
+// A plain-number timer under 60 is minutes (0.5 = 30 s), above that seconds; text can be "30s", "0:45" or "5 min".
+function timerSecFrom(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v > 60 ? v : v * 60;
+  const s = String(v).toLowerCase().trim(), mm = s.match(/(\d+):(\d{2})/);
+  if (mm) return +mm[1] * 60 + +mm[2];
+  const n = numOf(s); if (n == null) return 0;
+  return /\d\s*s(?:ec|ecs|econd|econds)?\b/.test(s) ? n : /\d\s*m(?:in|ins|inute|inutes)?\b/.test(s) ? n * 60 : n > 60 ? n : n * 60;
+}
 function checkItemFrom(x) {
   if (typeof x === 'string') { const m = x.split(/\s+[—–-]\s+|\s*\|\s*|:\s+/); return { text: m[0].trim(), detail: m.slice(1).join(' ').trim(), ticks: 1, timer: 0 }; }
   const text = String(firstOf(x, ['text', 'name', 'item', 'exercise', 'title']) || '').trim();
-  let timer = firstOf(x, ['timer', 'minutes', 'duration', 'time']);
-  if (timer != null) { const sec = typeof timer === 'number' ? (timer > 60 ? timer : timer * 60) : restFrom(String(timer).replace(/^(\d+(?:\.\d+)?)$/, '$1 min')); timer = sec ? clamp(Math.round(sec / 60) || 1, 1, 60) : 0; }
+  const sec = x.seconds != null ? numOf(x.seconds) || 0 : timerSecFrom(firstOf(x, ['timer', 'minutes', 'duration', 'time', 'hold']));
   const detail = firstOf(x, ['detail', 'details', 'note', 'notes', 'reps']);
-  return { text, detail: detail == null ? '' : String(detail), ticks: timer ? 1 : clamp(Math.round(numOf(firstOf(x, ['ticks', 'rounds', 'sets'])) || 1), 1, 6), timer: timer || 0 };
+  return { text, detail: detail == null ? '' : String(detail), ticks: clamp(Math.round(numOf(firstOf(x, ['ticks', 'rounds', 'sets'])) || 1), 1, 6), timer: sec ? clamp(Math.round(sec), 10, 3600) / 60 : 0 };
 }
 // Text → { kind: 'routine', name, blocks } or { kind: 'plan', name, routines: [{ name, blocks }] }, exercises still as
 // names. A plan is several days: { "plan": "…", "routines": [ { "name": "…", "items": [ … ] }, … ] }, or just a list of them.

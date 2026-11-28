@@ -60,23 +60,31 @@ One routine:
 
 ```json
 {
-  "name": "Push day",
+  "name": "Day 1: Heavy bench",
   "items": [
-    { "checklist": "Warm-up", "items": [{ "text": "Easy bike", "timer": 5 }, "Band pull-aparts | 2 × 15"] },
-    { "exercise": "Bench press", "equipment": "barbell", "sets": 4, "reps": "4-6", "rest": 180, "warmups": 3, "notes": "Pause the first rep" },
-    { "exercise": "Incline dumbbell press", "equipment": "dumbbell", "sets": 3, "reps": "8-12", "rest": 120 },
+    { "checklist": "Warm-up", "items": [
+      { "text": "Bike", "timer": "5 min" },
+      { "text": "Wall handstand hold", "timer": "30s", "rounds": 3 },
+      "Band pull-aparts | 2 × 15"
+    ] },
+    { "exercise": "Bench press", "equipment": "barbell", "sets": 1, "reps": "4-6", "rest": "4:00", "warmups": 4 },
+    { "exercise": "Bench press", "sets": 3, "reps": "8-10", "rest": "2:30" },
+    { "exercise": "Incline dumbbell press", "equipment": "dumbbell", "sets": 3, "reps": "8-12", "rest": 120, "notes": "Bench at 30°" },
     { "superset": [{ "exercise": "Lateral raise", "sets": 3, "reps": "12-15" }, { "exercise": "Triceps pushdown", "sets": 3, "reps": "10-12" }], "rest": 90 }
   ]
 }
 ```
 
-A whole plan is a list of routines: `{ "plan": "Push Pull Legs", "routines": [ { "name": "Push", "items": [ … ] }, { "name": "Pull", "items": [ … ] } ] }`. A plain list of routines works too. Pasted into a new routine, a plan of several routines becomes a plan of its own.
+A whole plan is a list of routines: `{ "plan": "Four-day plan", "routines": [ { "name": "Day 1", "items": [ … ] }, { "name": "Day 2", "items": [ … ] } ] }`. A plain list of routines works too. Pasted into a new routine, a plan of several routines becomes a plan of its own.
 
-- Exercises are matched to the ones you already have by name, ignoring case. New names are added.
-- `reps` is a number (`8`) or a range (`"6-8"`, `"6 to 8"`). `rest` is in seconds (`90`), minutes (`"2 min"`, `3`), or `"2:30"`. Plain numbers of 9 or less count as minutes, the same as typing in the editor.
-- `equipment` is optional: `"barbell"`, `"dumbbell"`, `"machine"` or `"bodyweight"`. `"bar": 15` sets a barbell's bar weight (20 kg if left out).
-- `warmups` goes from 0 to 4 (none inside a superset). Add `"warmup_mode": "manual"` to set the warm-up weights yourself.
-- Checklist items are text (`"Name | detail"`) or `{ "text", "detail", "ticks" }`, or `{ "text", "timer" }` with the timer in minutes (0.5 = 30 s). A timer with `"ticks": 3` is 3 timed rounds, for holds.
+- **Exercises** are matched to the ones you already have by name, ignoring case. New names are added.
+- **`reps`** is a number (`8`) or a range (`"6-8"`, `"6 to 8"`). **`sets`** goes up to 12.
+- **`rest`** is seconds (`90`), minutes (`"2 min"`, `3`) or `"2:30"`. Plain numbers of 9 or less count as minutes, as when typing in the editor.
+- **`equipment`** is optional: `"barbell"`, `"dumbbell"`, `"machine"` or `"bodyweight"`. `"bar": 15` sets a barbell's bar weight (20 kg if left out). `"step": 5` sets how much it goes up by (2.5 kg if left out).
+- **`warmups`** goes from 0 to 4 (none inside a superset). Add `"warmup_mode": "manual"` to set the warm-up weights yourself.
+- **A top set, then back-offs:** list the same exercise twice with different rep ranges. The second one skips warm-ups in the workout.
+- **`notes`** belong to the exercise, so they show wherever it's used, not just in this routine.
+- **Checklist items** are text (`"Name | detail"`), `{ "text", "detail", "rounds" }` to tick off, or a timer: `{ "text", "timer": "30s", "rounds": 3 }`. A timer can be `"30s"`, `"0:45"`, `"5 min"`, `{ "seconds": 45 }`, or a plain number: under 60 is minutes, more is seconds.
 - Anything you leave out gets the usual defaults. Code fences, text around the JSON, curly quotes and trailing commas are all fine.
 
 ## During a workout

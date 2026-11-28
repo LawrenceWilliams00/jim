@@ -623,10 +623,10 @@ test.describe('a routine from pasted JSON', () => {
     await tap('Paste JSON');
     await tap('Copy example');
     await tap('Paste from clipboard');
-    await expect(page.locator('#paste-status')).toContainText('4 items');
+    await expect(page.locator('#paste-status')).toContainText('5 items');
     await tap('Done');
     await expect(page.locator('#r-name')).toHaveValue('Push day');
-    await expect(page.locator('.blk')).toHaveCount(4);
+    await expect(page.locator('.blk')).toHaveCount(5);
   });
 });
 
@@ -1135,4 +1135,22 @@ test.describe('the Android app', () => {
 test('the version in app.js matches package.json, which the Android build and release tags use', () => {
   const v = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   expect(readFileSync(new URL('../app.js', import.meta.url), 'utf8')).toContain(`const APP_VERSION = '${v}';`);
+});
+
+test('pasted JSON can have timed holds with rounds, and the same lift twice for a top set and back-offs', async ({ page }) => {
+  const { tap } = await open(page, { seed: backup });
+  await tap('New routine');
+  await page.keyboard.type('Day 1');
+  await tap('Paste JSON');
+  await page.locator('.pastebox').fill(JSON.stringify({ name: 'Day 1', items: [
+    { checklist: 'Handstand', items: [{ text: 'Wall hold', timer: '30s', rounds: 3 }, { text: 'Bike', timer: 5 }, { text: 'Hollow hold', seconds: 45, rounds: 2 }] },
+    { exercise: 'Bench press', sets: 1, reps: '4-6', warmups: 4 }, { exercise: 'Bench press', sets: 3, reps: '8-10' },
+  ] }));
+  await tap('Done');
+  const rows = page.locator('.blk');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('1 × 4–6');
+  await expect(rows.nth(2)).toContainText('3 × 8–10');
+  await rows.nth(0).click();
+  await expect(page.locator('.ckchip')).toHaveText(['0:30 × 3', '5 min', '0:45 × 2']);
 });
