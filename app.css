@@ -589,3 +589,4 @@ textarea { min-height: 96px; resize: vertical; }
 .twowide .wide { flex: 1; margin-top: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); color: var(--cream); font-size: 15px; font-weight: 600; }
 /* fixing a logged set: put it back as not done */
 .unlog { height: 32px; margin: -6px -4px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--gold); }
+.note2.version { margin-top: 28px; text-align: center; }

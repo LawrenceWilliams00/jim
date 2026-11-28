@@ -6,6 +6,11 @@ const RAMPS = { 1: [[0.6, 6]], 2: [[0.5, 8], [0.75, 4]], 3: [[0.4, 8], [0.6, 5],
 const STEPS = [0.5, 1, 1.25, 2, 2.5, 5, 10];
 const TYPES = ['Working set', 'Drop set', 'To failure'];
 const STORE = 'jim.v3';
+const APP_VERSION = '1.0.0'; // keep in step with package.json
+// The Android app runs this same code inside a Capacitor shell, with native plugins for what a web page can't do.
+const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.registerPlugin && CAP.isNativePlatform());
+const plugs = {};
+const plug = name => (NATIVE ? plugs[name] || (plugs[name] = CAP.registerPlugin(name)) : null);
 const STORE_SESSIONS = 'jim.v3.sessions';
 const LETTERS = 'abcdefgh';
 
@@ -321,7 +326,32 @@ function backupFile() {
   const data = { app: 'jim', version: 3, exportedAt: now(), exercises: S.exercises, routines: S.routines, plans: S.plans, weights: S.weights, waists: S.waists, sessions: S.sessions, settings: S.settings };
   return new File([JSON.stringify(data)], 'jim-backup-' + ymd(new Date()) + '.json', { type: 'application/json' });
 }
-const canShareFile = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [backupFile()] })); } catch (e) { return false; } };
+// In the app, backups are saved to Documents/Jim (by themselves after every workout; the last 14 are kept).
+const BACKUP_DIR = 'Jim';
+async function saveBackupNative() {
+  const fs = plug('Filesystem'), name = 'jim-backup-' + ymd(new Date()) + '.json', data = await backupFile().text(), path = BACKUP_DIR + '/' + name;
+  try { await fs.writeFile({ path, data, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true }); S.settings.backupWhere = 'Documents/Jim'; pruneBackups(fs); }
+  catch (e) { await fs.writeFile({ path, data, directory: 'EXTERNAL', encoding: 'utf8', recursive: true }); S.settings.backupWhere = 'Android/data/com.lawrencewilliams.jim/files/Jim'; }
+  return name;
+}
+async function pruneBackups(fs) {
+  try {
+    const r = await fs.readdir({ path: BACKUP_DIR, directory: 'DOCUMENTS' });
+    const names = (r.files || []).map(f => (typeof f === 'string' ? f : f.name)).filter(n => /^jim-backup-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+    for (const n of names.slice(0, -14)) await fs.deleteFile({ path: BACKUP_DIR + '/' + n, directory: 'DOCUMENTS' });
+  } catch (e) { /* tidied next time */ }
+}
+async function autoBackup() {
+  if (!NATIVE) return;
+  try { await saveBackupNative(); S.settings.lastBackup = now(); S.settings.backupFailed = false; } catch (e) { S.settings.backupFailed = true; }
+  saveSettings(); if (!UI.sheet && !document.querySelector('input:focus, textarea:focus')) render();
+}
+async function shareBackupNative() {
+  const fs = plug('Filesystem'), name = 'jim-backup-' + ymd(new Date()) + '.json';
+  const w = await fs.writeFile({ path: name, data: await backupFile().text(), directory: 'CACHE', encoding: 'utf8' });
+  await plug('Share').share({ title: 'Jim backup', files: [w.uri] });
+}
+const canShareFile = () => { if (NATIVE) return true; try { return !!(navigator.canShare && navigator.canShare({ files: [backupFile()] })); } catch (e) { return false; } };
 function markBackedUp() { S.settings.lastBackup = now(); saveSettings(); UI.sheet = null; render(); toast('Backed up.'); }
 // Merges a backup into what's here: anything missing is added, and where both have it the newer copy wins.
 function restoreFrom(o) {
@@ -345,14 +375,40 @@ function restoreFrom(o) {
 let actx = null, wake = null;
 function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } }
 function beep() {
-  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* no vibration */ }
+  if (NATIVE) plug('Haptics').vibrate({ duration: 500 }).catch(() => {});
+  else try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* no vibration */ }
   if (!S.settings.sound || !actx) return;
   try { if (actx.state !== 'running') actx.resume(); } catch (e) { /* stays asleep */ }
   try { [0, 0.22].forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, actx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + 0.16); o.connect(g).connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.18); }); } catch (e) { /* audio blocked */ }
 }
-async function keepAwake() { if (!S.cur || wake || !('wakeLock' in navigator)) return; try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch (e) { wake = null; } }
-function letSleep() { try { if (wake) wake.release(); } catch (e) { /* already released */ } wake = null; }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
+// In the app: when Jim is put away mid-rest (screen locked, or another app), the end of the rest comes as a notification.
+function nextTxt(c) {
+  const t = nextOpen(c); if (!t) return 'last one done';
+  const b = c.blocks[t.bi]; if (b.kind === 'check') return b.name;
+  const l = liftAt(c, t), x = l.sets[t.i];
+  return l.name + ', ' + (x.kind === 'warm' ? 'warm-up' : 'set ' + l.sets.slice(0, t.i + 1).filter(y => y.kind === 'work').length) + (x.kg != null ? ': ' + setTxt(x) + unit(x.kg) : '');
+}
+async function restAlert(on) {
+  const ln = plug('LocalNotifications'), c = S.cur; if (!ln) return;
+  try {
+    await ln.cancel({ notifications: [{ id: 7 }] });
+    if (on && c && c.rest && c.rest.endsAt > now() + 2000) await ln.schedule({ notifications: [{ id: 7, title: 'Rest is up', body: 'Next: ' + nextTxt(c), channelId: 'rest', smallIcon: 'ic_stat_jim', schedule: { at: new Date(c.rest.endsAt), allowWhileIdle: true } }] });
+  } catch (e) { /* no alert; the beep still plays while Jim is open */ }
+}
+let notifyReady = null;
+function setupNotify() {
+  const ln = plug('LocalNotifications'); if (!ln || notifyReady) return;
+  notifyReady = (async () => { try { const p = await ln.checkPermissions(); if (p.display !== 'granted') await ln.requestPermissions(); await ln.createChannel({ id: 'rest', name: 'Rest timer', description: 'When your rest is up', importance: 5, visibility: 1, vibration: true }); } catch (e) { /* alerts stay off */ } })();
+}
+// Whether rest alerts can reach a locked phone, on time: notifications allowed, and exact alarms (Alarms & reminders).
+async function checkAlerts() {
+  const ln = plug('LocalNotifications'); if (!ln) return;
+  try { const p = await ln.checkPermissions(), x = ln.checkExactNotificationSetting ? await ln.checkExactNotificationSetting() : { exact_alarm: 'granted' }; UI.alerts = p.display !== 'granted' ? 'off' : x.exact_alarm !== 'granted' ? 'late' : 'on'; } catch (e) { UI.alerts = null; }
+  if (UI.screen === 'settings') render();
+}
+async function keepAwake() { if (NATIVE) { if (S.cur) plug('KeepAwake').keepAwake().catch(() => {}); return; } if (!S.cur || wake || !('wakeLock' in navigator)) return; try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch (e) { wake = null; } }
+function letSleep() { if (NATIVE) { plug('KeepAwake').allowSleep().catch(() => {}); return; } try { if (wake) wake.release(); } catch (e) { /* already released */ } wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); restAlert(false); } else restAlert(true); });
 
 // ---------- training ----------
 function toast(text, act) {
@@ -418,10 +474,10 @@ function finish() {
   const c = S.cur; if (!c) return;
   const sess = closeCur(idleLong(c) ? lastActive(c) + 60 * 1000 : now());
   UI.summary = sess; UI.screen = 'summary'; UI.sheet = null; UI.sel = null; UI.toast = null; UI.lastLog = null;
-  letSleep(); saveSession(); touchCur(); render();
+  letSleep(); saveSession(); touchCur(); render(); autoBackup(); restAlert(false);
 }
 function startWorkout(r) {
-  unlockAudio();
+  unlockAudio(); setupNotify();
   const cur = makeSession(r);
   if (!cur.blocks.length) { toast('This routine is empty.'); return; }
   S.cur = cur; UI.screen = 'train'; UI.sheet = null; UI.lastLog = null; UI.toast = null; UI.showWarm = false;
@@ -729,7 +785,12 @@ const A = {
   bwRange: d => { UI.bwRange = d.v; render(); },
   bwAll: () => { UI.bwAll = !UI.bwAll; render(); },
   waistSet: d => { S.settings.waist = d.v === 'on'; saveSettings(); render(); },
-  openSettings: () => { UI.screen = 'settings'; UI.sheet = null; render(); },
+  openSettings: () => { UI.screen = 'settings'; UI.sheet = null; render(); checkAlerts(); },
+  alertsFix: async () => {
+    const ln = plug('LocalNotifications'); if (!ln || UI.alerts === 'on') return;
+    try { if (UI.alerts === 'off') { const p = await ln.requestPermissions(); if (p.display !== 'granted') toast('Turn on notifications for Jim in Android’s settings.'); } else await ln.changeExactNotificationSetting(); } catch (e) { /* settings didn't open */ }
+    checkAlerts();
+  },
   bwAvg: d => { S.settings.bwAvg = d.v === 'weighted' ? 'weighted' : 'simple'; saveSettings(); render(); },
   soundSet: d => { S.settings.sound = d.v === 'on'; unlockAudio(); saveSettings(); render(); },
   // weighing in: one weigh-in a day (logging again changes it); the goal uses the same pad
@@ -833,8 +894,8 @@ const A = {
   summaryDone: () => { UI.screen = 'today'; UI.summary = null; render(); },
   // backup
   backup: () => openSheet({ type: 'backup' }),
-  backupSave: () => { const f = backupFile(), url = URL.createObjectURL(f), a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); markBackedUp(); },
-  backupShare: () => { navigator.share({ files: [backupFile()], title: 'Jim backup' }).then(markBackedUp).catch(() => {}); },
+  backupSave: () => { if (NATIVE) { saveBackupNative().then(() => { markBackedUp(); toast('Saved to ' + S.settings.backupWhere + '.'); }).catch(() => toast('Couldn’t save the backup. Try Share backup.')); return; } const f = backupFile(), url = URL.createObjectURL(f), a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); markBackedUp(); },
+  backupShare: () => { if (NATIVE) { shareBackupNative().then(markBackedUp).catch(() => {}); return; } navigator.share({ files: [backupFile()], title: 'Jim backup' }).then(markBackedUp).catch(() => {}); },
   restorePick: () => { const el = document.getElementById('restore-file'); if (el) el.click(); },
 };
 // Screens keep their main button in the same place, so the second tap of a double tap would land on the next screen's
@@ -1238,6 +1299,7 @@ const blockName = b => (b.kind === 'check' ? b.name || 'Checklist' : b.kind === 
 // Everything lives on this phone. Once there's a fair bit and the last backup is 2 weeks old (or there's none), say so.
 const agoTxt = t => { const m = Math.round((now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 36 * 60 ? Math.round(m / 60) + ' h ago' : dateTxt(t); };
 function backupNudge() {
+  if (NATIVE && !S.settings.backupFailed) return ''; // the app backs up by itself
   const t = S.settings.lastBackup, since = S.sessions.filter(x => !t || x.endedAt > t).length;
   if (since < 5 || (t && now() - t < 14 * DAY)) return '';
   return '<button class="nudge" data-a="backup"><span>' + (t ? plural(since, 'workout') + ' since your last backup' : plural(S.sessions.length, 'workout') + ', none backed up') + '</span><b>Back up</b></button>';
@@ -1629,8 +1691,11 @@ function settingsScreen() {
     '<button class="srow" data-a="goalEdit"><span>Goal weight</span><span class="sv">' + (S.settings.goalKg ? fmt(S.settings.goalKg) + ' kg' : 'None') + ICON.chev + '</span></button>' +
     '<p class="dhead">Workouts</p>' +
     '<div class="srow"><span>Sound when rest ends</span>' + seg('soundSet', [['on', 'On'], ['off', 'Off']], S.settings.sound ? 'on' : 'off') + '</div>' +
+    (NATIVE ? '<button class="srow" data-a="alertsFix"><span>Alerts when the phone’s locked</span><span class="sv">' + ({ on: 'On', late: 'Can be late', off: 'Off' }[UI.alerts] || '') + (UI.alerts && UI.alerts !== 'on' ? ICON.chev : '') + '</span></button>' +
+      (UI.alerts === 'late' ? '<p class="note2 tight">Android can hold a rest alert back a minute or two. Allow Jim under Alarms &amp; reminders to have it on time.</p>' : UI.alerts === 'off' ? '<p class="note2 tight">Notifications are off for Jim, so a locked phone won’t tell you when rest is up.</p>' : '') : '') +
     '<p class="dhead">Your data</p>' +
-    '<button class="srow" data-a="backup"><span>Backup</span><span class="sv">' + esc(backupTxt()) + ICON.chev + '</span></button>';
+    '<button class="srow" data-a="backup"><span>Backup</span><span class="sv">' + esc(backupTxt()) + ICON.chev + '</span></button>' +
+    '<p class="note2 version">Jim ' + APP_VERSION + (NATIVE ? ' · Android app' : '') + '</p>';
 }
 function waistSection() {
   const wa = waistNow(), t = todaysWaist();
@@ -1926,8 +1991,9 @@ function pasteSheet() {
 }
 function backupSheet() {
   const t = S.settings.lastBackup;
-  return sheetBox('Backup', '<h2>Backup</h2><p class="dim" style="margin-top:4px">' + esc(t ? 'Last one ' + dateTxt(t) + '.' : 'No backup yet.') + ' Your workouts only live on this phone.</p>', '',
-    '<button class="primary" style="margin-top:14px" data-a="backupSave">Download backup</button>' +
+  const intro = NATIVE ? 'Jim saves a backup to ' + (S.settings.backupWhere || 'Documents/Jim') + ' after every workout and keeps the last 14.' + (t ? ' Last one ' + dateTxt(t) + '.' : '') : (t ? 'Last one ' + dateTxt(t) + '.' : 'No backup yet.') + ' Your workouts only live on this phone.';
+  return sheetBox('Backup', '<h2>Backup</h2><p class="dim" style="margin-top:4px">' + esc(intro) + '</p>', '',
+    '<button class="primary" style="margin-top:14px" data-a="backupSave">' + (NATIVE ? 'Back up now' : 'Download backup') + '</button>' +
     (canShareFile() ? '<button class="wide" data-a="backupShare">Share backup…</button>' : '') +
     '<button class="wide" data-a="restorePick">Restore from a file</button><input id="restore-file" class="hidden-input" type="file" tabindex="-1" aria-hidden="true">' +
     '<button class="wide" data-a="close">Close</button>');
@@ -1979,6 +2045,8 @@ function render() {
   if (document.querySelector('.sheet.form')) cls = 'form';
   const tc = cls === 'form' ? '#18492F' : cls === 'paper' ? '#F7EBC4' : cls === 'resting' ? '#0B2F1D' : '#0E3A24', meta = document.querySelector('meta[name="theme-color"]');
   if (meta && meta.content !== tc) meta.content = tc;
+  const bars = cls === 'paper' ? 'LIGHT' : 'DARK'; // LIGHT: dark icons on the cream pages
+  if (NATIVE && render.bars !== bars) { render.bars = bars; plug('SystemBars').setStyle({ style: bars }).catch(() => {}); }
   const sc = document.getElementById('scroll');
   if (sc) { if (UI.scrollToCard) { const card = document.getElementById('card'); if (card && sc.contains(card)) card.scrollIntoView({ block: 'nearest' }); } else sc.scrollTop = keep; }
   UI.scrollToCard = false; listEdges();
@@ -2011,7 +2079,9 @@ settleStale();
 render();
 if (S.cur && UI.screen === 'train') keepAwake();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* not supported */ }
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+// In the app a backup a day keeps even weigh-ins safe; the app's files come with it, so there's no service worker.
+if (NATIVE && S.sessions.length && (!S.settings.lastBackup || now() - S.settings.lastBackup > 24 * 3600 * 1000)) autoBackup();
+if (!NATIVE && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadWorker = !!navigator.serviceWorker.controller;
   let updateReady = false;
   navigator.serviceWorker.register('./sw.js').catch(() => {});

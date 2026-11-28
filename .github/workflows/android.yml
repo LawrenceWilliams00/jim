@@ -1,0 +1,74 @@
+# Builds the Android app. A tag like v1.0.1 makes a signed APK and attaches it to that release on GitHub;
+# a push to main that touches the app builds one too, as a check (download it from the run's artifacts).
+name: Android app
+
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['app.js', 'app.css', 'index.html', 'fonts/**', 'icons/**', 'android/**', 'scripts/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag matches the version in package.json and app.js
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          V=$(node -p "require('./package.json').version")
+          grep -q "const APP_VERSION = '$V'" app.js || { echo "::error::APP_VERSION in app.js isn't $V"; exit 1; }
+          [ "$GITHUB_REF_NAME" = "v$V" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $V"; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-web.mjs
+      - run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          JIM_KEYSTORE_PASSWORD: ${{ secrets.JIM_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$JIM_KEYSTORE_PASSWORD" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk ../jim.apk
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::Add the JIM_KEYSTORE_PASSWORD secret (Settings > Secrets and variables > Actions) so the app can be signed."
+            exit 1
+          else
+            echo "::warning::No JIM_KEYSTORE_PASSWORD secret: building a debug APK, which can't update a signed install."
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../jim.apk
+          fi
+          V=$(node -p "require('../package.json').version")
+          mv ../jim.apk "../jim-$V.apk"
+          echo "APK=jim-$V.apk" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jim-apk
+          path: ${{ env.APK }}
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Jim $GITHUB_REF_NAME" --notes "Install jim-*.apk on your phone."
+          gh release upload "$GITHUB_REF_NAME" "$APK" --clobber

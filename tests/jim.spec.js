@@ -1086,3 +1086,53 @@ test.describe('at the gym', () => {
     await expect(page.getByRole('button', { name: 'Start 0:30 · 2 of 3' })).toBeVisible();
   });
 });
+
+test.describe('the Android app', () => {
+  // Capacitor's plugins, faked: every call is recorded.
+  const fakeNative = page => page.addInitScript(() => {
+    window.__calls = [];
+    const reply = { checkPermissions: { display: 'granted' }, requestPermissions: { display: 'granted' }, checkExactNotificationSetting: { exact_alarm: 'denied' }, readdir: { files: [] }, writeFile: { uri: 'file:///cache/x.json' } };
+    const plugin = name => new Proxy({}, { get: (_, m) => m === 'then' ? undefined : arg => { window.__calls.push([name, m, arg === undefined ? null : JSON.parse(JSON.stringify(arg))]); return Promise.resolve(reply[m] || {}); } });
+    window.Capacitor = { isNativePlatform: () => true, registerPlugin: plugin };
+  });
+  const calls = (page, name, m) => page.evaluate(([n, k]) => window.__calls.filter(c => c[0] === n && c[1] === k).map(c => c[2]), [name, m]);
+
+  test('backs up to Documents/Jim after a workout, alerts a locked phone at the end of a rest, and keeps the screen on', async ({ page }) => {
+    await fakeNative(page);
+    const { tap } = await open(page, { seed: backup });
+    expect(await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r)), 'no service worker in the app').toBe(false);
+    await tap('Start');
+    expect((await calls(page, 'KeepAwake', 'keepAwake')).length).toBeGreaterThan(0);
+    await tap('Log set 1'); // a 3-minute rest starts
+    // Jim is put away: the end of the rest is scheduled as a notification; coming back cancels it.
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+    await expect.poll(async () => (await calls(page, 'LocalNotifications', 'schedule')).length).toBe(1);
+    const [sched] = await calls(page, 'LocalNotifications', 'schedule');
+    expect(sched.notifications[0].title).toBe('Rest is up');
+    expect(sched.notifications[0].body).toBe('Next: Bench press, set 2: 4 × 62.5 kg');
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+    await tap('Skip rest');
+    // Opening the app backed up once already (a backup a day); finishing a workout backs up again.
+    const before = (await calls(page, 'Filesystem', 'writeFile')).length;
+    expect(before).toBe(1);
+    await tap('Finish'); await tap('Finish workout');
+    await expect.poll(async () => (await calls(page, 'Filesystem', 'writeFile')).length).toBe(2);
+    const w = (await calls(page, 'Filesystem', 'writeFile'))[1];
+    expect(w.directory).toBe('DOCUMENTS');
+    expect(w.path).toBe('Jim/jim-backup-2026-10-28.json');
+    expect(JSON.parse(w.data).sessions).toHaveLength(2);
+    await expect(page.locator('.nudge'), 'no nagging to back up in the app').toHaveCount(0);
+    await tap('Done');
+    await tap('Backup');
+    await expect(page.locator('.sheet')).toContainText('Jim saves a backup to Documents/Jim after every workout');
+    await tap('Close');
+    await tap('Settings');
+    await expect(page.locator('.version')).toHaveText('Jim 1.0.0 · Android app');
+    await expect(page.locator('.srow', { hasText: 'Alerts when the phone’s locked' })).toContainText('Can be late');
+  });
+});
+
+test('the version in app.js matches package.json, which the Android build and release tags use', () => {
+  const v = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  expect(readFileSync(new URL('../app.js', import.meta.url), 'utf8')).toContain(`const APP_VERSION = '${v}';`);
+});

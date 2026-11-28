@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Jim</string>
+    <string name="title_activity_main">Jim</string>
+    <string name="package_name">com.lawrencewilliams.jim</string>
+    <string name="custom_url_scheme">com.lawrencewilliams.jim</string>
+</resources>
