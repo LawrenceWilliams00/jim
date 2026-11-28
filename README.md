@@ -75,8 +75,9 @@ Warm-ups are worked out from your working weight, the weight of your first worki
 - Reps fall as the weight climbs (6, 4, 3, 2).
 - A warm-up never repeats a weight or reaches the working weight, so light lifts get fewer.
 - Bodyweight lifts get easy sets.
+- While you warm up, the card says what the working sets will be ("then 4, 4, 4, 4 @ 87.5 kg"), and a checklist before a lift ends with the lift's sets.
 
-An exercise's **More** section has an optional **Equipment** setting. **Barbell** adds the bar weight, and Jim guesses the equipment for obvious names such as Bench press and Lat pulldown. **Warm-up weights** can be **Auto**, or **Manual**: you set the weights yourself, and Jim fills in what you did last time.
+An exercise's sheet in the routine editor has its **Notes** (the same notes you see during a workout). Its **More** section has an optional **Equipment** setting. **Barbell** adds the bar weight, and Jim guesses the equipment for obvious names such as Bench press and Lat pulldown. **Warm-up weights** can be **Auto**, or **Manual**: you set the weights yourself, and Jim fills in what you did last time.
 
 ## Progress and bodyweight
 
@@ -98,6 +99,7 @@ Two tabs along the bottom: **Today** and **Progress**.
 - Everything is stored in Chrome's storage for this site on the phone, under the keys `jim.v3` and `jim.v3.sessions`. Uninstalling the app or clearing Chrome's data for the site deletes it.
 - To back up, go to **Today → Backup → Download backup**, which saves a JSON file with your weigh-ins and waist measurements too. **Restore from a file** merges a backup in: anything missing is added, and where both copies have an item the newer one wins.
 - There's no sync between devices. Use a backup file to move your data across.
+- Once there are 5 workouts since your last backup and it's 2 weeks old (or there's never been one), the summary after a workout says so, with a link to back up.
 
 ## Updating
 

@@ -661,7 +661,8 @@ const A = {
   repsUp: () => edit(x => { x.reps += 1; }),
   kgDn: () => edit((x, b) => { x.kg = x.kg == null ? null : Math.max(0, r2(x.kg - b.step)); }),
   kgUp: () => edit((x, b) => { x.kg = x.kg == null ? b.step : r2(x.kg + b.step); }),
-  type: () => edit(x => { x.type = ((x.type || 0) + 1) % TYPES.length; }),
+  type: () => openSheet({ type: 'stype' }),
+  typeSet: d => { UI.sheet = null; edit(x => { x.type = clamp(+d.v || 0, 0, TYPES.length - 1); }); },
   // from the Change sheet, the pad goes back to it when done
   padReps: () => openSheet({ type: 'pad', field: 'reps', buf: '', parent: padParent() }),
   padKg: () => openSheet({ type: 'pad', field: 'kg', buf: '', work: needsWork(), parent: padParent() }),
@@ -981,12 +982,18 @@ window.addEventListener('popstate', e => {
 });
 
 // Lines under a sheet's header and over its footer, only when there's something scrolled past them.
+function listEdges() {
+  const l = document.getElementById('scroll'); if (!l) return;
+  l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 2);
+  l.classList.toggle('scrolled', l.scrollTop > 2);
+}
 function sheetEdges() {
+  listEdges();
   const b = document.querySelector('.sh-b'); if (!b) return;
   b.parentNode.classList.toggle('scrolled', b.scrollTop > 1);
   b.parentNode.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
 }
-$app.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('sh-b')) sheetEdges(); }, true);
+$app.addEventListener('scroll', e => { if (e.target.id === 'scroll') listEdges(); else if (e.target.classList && e.target.classList.contains('sh-b')) sheetEdges(); }, true);
 
 // ---------- on-screen keyboard ----------
 // Chrome on Android shrinks the page when the keyboard opens (interactive-widget=resizes-content in index.html).
@@ -1038,6 +1045,13 @@ const overHtml = c => (c.over ? '<div class="over" role="status"><span>' + ICON.
 function lastSet(b, wi) { const last = lastFor(b.exId, b.lo, b.hi); return last ? last.all.filter(y => y.done)[wi] || null : null; }
 function setLabel(b, i) { const x = b.sets[i], n = b.sets.slice(0, i + 1).filter(y => y.kind === x.kind).length; return (x.kind === 'warm' ? 'Warm-up ' : 'Set ') + n; }
 // Set label; on working sets it's also the button for the set type (Working / Drop set / To failure).
+function stypeSheet() {
+  const c = S.cur, t = c && target(c); if (!t) return '';
+  const b = liftAt(c, t), x = b.sets[t.i], cur = x.type || 0;
+  return sheetBox('Set type', '<h2>' + esc(setLabel(b, t.i)) + '</h2>',
+    '<div class="menu">' + TYPES.map((l, k) => '<button class="menurow' + (k === cur ? ' on' : '') + '" data-a="typeSet" data-v="' + k + '" aria-pressed="' + (k === cur) + '"><span>' + l + '</span>' + (k === cur ? ICON.check : '') + '</button>').join('') + '</div>',
+    '<button class="wide" data-a="close">Cancel</button>');
+}
 function cardLab(b, x, i, fixing) {
   const label = setLabel(b, i) + (x.kind === 'work' && x.type ? ' · ' + TYPES[x.type] : '') + (fixing ? ', fixing' : '');
   return x.kind === 'work' ? '<button class="cardlab" data-a="type" aria-label="' + label + '. Tap to change the set type">' + esc(label) + ICON.down + '</button>' : '<b class="cardlab">' + esc(label) + '</b>';
@@ -1047,6 +1061,11 @@ function lastLine(b, x, i) {
   if (b.est) return 'from your ' + setTxt(b.est) + unit(b.est.kg);
   const lw = lastSet(b, b.sets.slice(0, i).filter(y => y.kind === 'work').length);
   return lw ? 'last ' + setTxt(lw) + unit(lw.kg) : '';
+}
+// On a warm-up, the working sets still to come: "then 4, 4, 4, 4 @ 87.5 kg".
+function thenLine(b) {
+  const w = b.sets.filter(x => x.kind === 'work' && isOpen(x)); if (!w.length) return '';
+  return 'then ' + (w.some(x => x.kg == null) ? plural(w.length, 'set') : setsLine(w));
 }
 // The list of sets. Finished warm-ups fold into one row; nothing says "no last time" over and over.
 function setRows(c, t, b, card) {
@@ -1090,7 +1109,7 @@ function bigSet(b, x) {
 }
 function liftScreen(c, t) {
   const b = liftAt(c, t);
-  const card = (x, i) => '<div class="card hero" id="card"><div class="card-h">' + cardLab(b, x, i, !!c.fix) + '<span class="dim small">' + esc(lastLine(b, x, i)) + '</span></div>' + bigSet(b, x) + '</div>';
+  const card = (x, i) => '<div class="card hero' + (x.kind === 'warm' ? ' warmcard' : '') + '" id="card"><div class="card-h">' + cardLab(b, x, i, !!c.fix) + '<span class="dim small">' + esc(x.kind === 'warm' ? thenLine(b) : lastLine(b, x, i)) + '</span></div>' + bigSet(b, x) + '</div>';
   return topHtml(c) + overHtml(c) + liftHead(c, t, b) +
     '<div class="scroll" id="scroll">' + setRows(c, t, b, card) + '<button class="addbtn" data-a="add">' + ICON.plus + 'Add a set</button></div>' + liftActions(c, b, t);
 }
@@ -1140,7 +1159,7 @@ function checkScreen(c, t) {
     '<div class="head"><h1 class="h1">' + esc(b.name) + '</h1></div>' + (b.sub ? '<p class="dim" style="flex:none">' + esc(b.sub) + '</p>' : '') +
     '<div class="scroll" id="scroll" style="margin-top:8px">' + items + '</div>' +
     '<div class="actions"><button class="skip" data-a="skip">Skip</button><button class="primary" data-a="checkDone">Done</button></div>' +
-    '<p class="then">' + (nb ? 'Then ' + esc(blockTitle(nb)) : '') + '</p>';
+    '<p class="then">' + (nb ? 'Then ' + esc(blockTitle(nb)) + (nb.kind === 'lift' && thenLine(nb) ? ': ' + esc(thenLine(nb).slice(5)) : '') : '') + '</p>';
 }
 function restScreen(c) {
   const r = c.rest, from = r.from, b = liftAt(c, from), x = b.sets[from.i];
@@ -1168,6 +1187,12 @@ function restScreen(c) {
 
 // ---------- paper screens ----------
 const blockName = b => (b.kind === 'check' ? b.name || 'Checklist' : b.kind === 'ss' ? (b.parts || []).map(p => exName(p.exId)).join(' + ') || 'Superset' : exName(b.exId));
+// Everything lives on this phone. Once there's a fair bit and the last backup is 2 weeks old (or there's none), say so.
+function backupNudge() {
+  const t = S.settings.lastBackup, since = S.sessions.filter(x => !t || x.endedAt > t).length;
+  if (since < 5 || (t && now() - t < 14 * DAY)) return '';
+  return '<button class="nudge" data-a="backup"><span>' + (t ? plural(since, 'workout') + ' since your last backup' : plural(S.sessions.length, 'workout') + ', none backed up') + '</span><b>Back up</b></button>';
+}
 function backupTxt() { const t = S.settings.lastBackup; return t ? 'Backed up ' + dateTxt(t) : S.sessions.length ? 'Not backed up yet' : 'On this phone'; }
 function todayScreen() {
   const d = new Date(), c = S.cur, rs = routinesSorted(), sug = suggestedRoutine(), sel = routineById(UI.sel) || sug;
@@ -1221,7 +1246,7 @@ function planMenuSheet() {
   const using = S.settings.plan === pl.id;
   return sheetBox('Plan', '<h2>' + esc(pl.name || 'Untitled plan') + '</h2>', '<div class="menu">' +
     (using ? '<button class="menurow" data-a="planStop"><span>Stop using this plan</span></button>' : '<button class="menurow" data-a="planUse"><span>Use this plan</span></button>') +
-    '<button class="menurow danger" data-a="planDelete"><span>Delete plan<small class="menusub">Its routines are kept</small></span></button></div>', '<button class="wide" data-a="close">Close</button>');
+    '<button class="menurow danger" data-a="planDelete"><span>Delete plan<small class="menusub">Its routines are kept</small></span></button></div>', '<button class="wide" data-a="close">Cancel</button>');
 }
 // Which plan a routine is in, from its ••• menu.
 function rPlanSheet() {
@@ -1275,12 +1300,13 @@ function summaryScreen() {
     recs.map(r => '<div class="pr"><div class="stamp" aria-hidden="true"><i>PR</i></div><span class="prt"><b>' + esc(exName(r.id)) + '</b><span>' + esc(recLine(r)) + '</span></span></div>').join('') +
     '<h2 class="h2">Exercises</h2>' + rows.map(x => '<div class="xr"><div style="min-width:0"><div class="n">' + esc(x.name) + '</div><div class="d">' + esc(x.detail) + '</div></div><div class="r"><div class="cmp' + (x.up ? ' up' : '') + '">' + esc(x.cmp) + '</div></div></div>').join('') +
     (skippedNames.length ? '<p class="skipline"><b>Skipped</b> ' + esc(skippedNames.join(', ')) + '</p>' : '') +
-    '<button class="primary dark" style="width:100%;margin-top:20px" data-a="summaryDone">Done</button></div>';
+    '<button class="primary dark" style="width:100%;margin-top:20px" data-a="summaryDone">Done</button>' + backupNudge() + '</div>';
 }
-// How a lift went against last time: the weight if it changed, else the reps.
+// How a lift went against last time: the weight if it changed, else the reps, set for set (skipped sets don't count against you).
 function onLast(dn, ld) {
   if (!ld) return { cmp: 'first time', up: false };
-  const top = l => Math.max(...l.map(x => x.kg || 0)), reps = l => l.reduce((a, x) => a + x.reps, 0), dk = r2(top(dn) - top(ld)), dr = reps(dn) - reps(ld);
+  const k = Math.min(dn.length, ld.length), a = dn.slice(0, k), was = ld.slice(0, k);
+  const top = l => Math.max(...l.map(x => x.kg || 0)), reps = l => l.reduce((t, x) => t + x.reps, 0), dk = r2(top(a) - top(was)), dr = reps(a) - reps(was);
   if (dk) return { cmp: (dk > 0 ? '+' : '−') + fmt(Math.abs(dk)) + ' kg', up: dk > 0 };
   return { cmp: dr ? (dr > 0 ? '+' : '−') + plural(Math.abs(dr), 'rep') : 'same', up: dr > 0 };
 }
@@ -1368,7 +1394,14 @@ function liftsSummary() {
     const h = exSessions(id); if (!h.length) return null;
     const m = liftMetric(h), wk = weekly(h, METRIC[m]), before = wk.filter(w => w.at <= cut);
     return { id, name: exName(id), h, m, wk, cur: wk[wk.length - 1].v, chg: wk[wk.length - 1].v - (before.length ? before[before.length - 1].v : wk[0].v), recent: h.filter(x => x.at >= cut).length, last: h[h.length - 1].at };
-  }).filter(Boolean).sort((a, b) => b.recent - a.recent || b.h[b.h.length - 1].top.load - a.h[a.h.length - 1].top.load);
+  }).filter(Boolean).sort((a, b) => liftRank(a.id) - liftRank(b.id) || b.recent - a.recent || b.h[b.h.length - 1].top.load - a.h[a.h.length - 1].top.load);
+}
+// Where a lift comes in your routines, your plan's first: the first lift of a day is usually the one that matters.
+function liftRank(id) {
+  const ap = activePlan(), inPlan = ap ? routinesIn(ap.id) : [], rs = inPlan.concat(routinesSorted().filter(r => !inPlan.includes(r)));
+  let best = 1e9;
+  rs.forEach((r, ri) => { let k = 0; (r.blocks || []).forEach(bl => { if (bl.kind === 'check') return; const ids = bl.kind === 'ss' ? (bl.parts || []).map(x => x.exId) : [bl.exId]; if (ids.includes(id)) best = Math.min(best, k * 100 + ri); k++; }); });
+  return best;
 }
 const liftVal = l => (l.m === 'reps' ? plural(Math.round(l.cur), 'rep') : kg1(l.cur) + ' kg');
 const MEASURE = { e1: 'est. 1RM', top: 'top set', reps: 'most reps' };
@@ -1418,14 +1451,17 @@ const dShort = t => { const d = new Date(t); return d.getDate() + ' ' + d.toLoca
 function niceTicks(lo, hi) { const st = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500].find(s => (hi - lo) / s <= 4) || 1000, out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(r2(v)); return out; }
 function lineSvg(o) {
   const w = 360, h = o.h || 190, pl = 36, pr = 10, pt = 14, pb = 22, iw = w - pl - pr, ih = h - pt - pb;
-  const pts = o.line, dots = o.dots || [], all = pts.concat(dots).map(p => p.v).concat(o.goal != null ? [o.goal] : []);
+  const pts = o.line, dots = o.dots || [], data = pts.concat(dots).map(p => p.v), dlo = Math.min(...data), dhi = Math.max(...data);
+  const goalIn = o.goal != null && o.goal >= dlo - Math.max(2, dhi - dlo) && o.goal <= dhi + Math.max(2, dhi - dlo);
+  const all = data.concat(goalIn ? [o.goal] : []);
   let lo = Math.min(...all), hi = Math.max(...all); const pad = Math.max((hi - lo) * 0.12, o.minPad || 1); lo -= pad; hi += pad;
   const ts = pts.concat(dots).map(p => p.at), t0 = Math.min(...ts), t1 = Math.max(...ts), span = Math.max(DAY, t1 - t0);
   const X = t => pl + iw * (t - t0) / span, Y = v => pt + ih * (1 - (v - lo) / (hi - lo));
   let g = '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(o.label || 'Chart') + '">';
   niceTicks(lo, hi).forEach(v => { g += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="cg"/><text x="' + (pl - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="ct">' + fmt(v) + '</text>'; });
   [[t0, 'start'], [t0 + span / 2, 'middle'], [t1, 'end']].forEach(([t, a], k) => { if (k === 1 && span < 6 * DAY) return; g += '<text x="' + X(t).toFixed(1) + '" y="' + (h - 5) + '" text-anchor="' + a + '" class="ct">' + dShort(t) + '</text>'; });
-  if (o.goal != null) g += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(o.goal).toFixed(1) + '" y2="' + Y(o.goal).toFixed(1) + '" class="cgoal"/><text x="' + (w - pr) + '" y="' + (Y(o.goal) - 5).toFixed(1) + '" text-anchor="end" class="ctg">Goal ' + fmt(o.goal) + '</text>';
+  if (o.goal != null && !goalIn) g += '<text x="' + (pl + 6) + '" y="' + (o.goal < lo ? pt + ih - 4 : pt + 10) + '" text-anchor="start" class="ctg">Goal ' + fmt(o.goal) + (o.goal < lo ? ' ↓' : ' ↑') + '</text>';
+  if (goalIn) g += '<line x1="' + pl + '" x2="' + (w - pr) + '" y1="' + Y(o.goal).toFixed(1) + '" y2="' + Y(o.goal).toFixed(1) + '" class="cgoal"/><text x="' + (w - pr) + '" y="' + (Y(o.goal) - 5).toFixed(1) + '" text-anchor="end" class="ctg">Goal ' + fmt(o.goal) + '</text>';
   dots.forEach(p => { g += '<circle cx="' + X(p.at).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="2.6" class="cdot"/>'; });
   if (pts.length > 1) g += '<path d="' + pts.map((p, i) => (i ? 'L' : 'M') + X(p.at).toFixed(1) + ',' + Y(p.v).toFixed(1)).join(' ') + '" class="cline"/>';
   if (pts.length === 1) g += '<circle cx="' + X(pts[0].at).toFixed(1) + '" cy="' + Y(pts[0].v).toFixed(1) + '" r="4" class="cend"/>';
@@ -1434,6 +1470,7 @@ function lineSvg(o) {
 }
 function sparkSvg(vals, w, h, goal) {
   w = w || 96; h = h || 30;
+  if (goal != null) { const a = Math.min(...vals), z = Math.max(...vals); if (goal < a - Math.max(2, z - a) || goal > z + Math.max(2, z - a)) goal = null; } // too far off to show
   const lo = Math.min(...vals, goal != null ? goal : Infinity), hi = Math.max(...vals, goal != null ? goal : -Infinity), rg = Math.max(1e-9, hi - lo);
   const X = i => 3 + (w - 6) * (vals.length > 1 ? i / (vals.length - 1) : 1), Y = v => 4 + (h - 8) * (1 - (v - lo) / rg);
   return '<svg class="spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
@@ -1469,7 +1506,8 @@ function weighRow() {
 }
 function progressScreen() {
   const ws = weekOf(now()), st = weekStats(ws), tg = planTarget(), sk = streak(), b = bwNow(), lifts = liftsSummary(), wa = S.settings.waist ? waistNow() : null;
-  const weeks = []; for (let k = -7; k <= 0; k++) weeks.push(weekAdd(ws, k));
+  const weeks = [], first = S.sessions.length ? weekOf(Math.min(...S.sessions.map(x => x.endedAt || now()))) : ws;
+  for (let k = -7; k <= 0; k++) { const w0 = weekAdd(ws, k); if (w0 >= first || k > -4) weeks.push(w0); }
   const before = S.sessions.some(x => x.endedAt < ws);
   const weekCard = '<div class="pcard"><span class="pc-h">This week</span><span class="pc-big"><b>' + st.n + ' <small>' + (tg ? 'of ' + tg + ' workouts' : plural(st.n, 'workout').replace(/^\d+ /, '')) + '</small></b>' +
     (sk > 1 ? '<span class="chg">' + sk + '-week streak</span>' : tg && st.n >= tg ? '<span class="chg">On plan</span>' : '') + '</span>' + dayDots(ws, st) +
@@ -1537,7 +1575,7 @@ function settingsScreen() {
     '<p class="dhead">Bodyweight</p>' +
     '<div class="srow"><span>Average</span>' + seg('bwAvg', [['simple', '7-day'], ['weighted', 'Weighted']], avg) + '</div>' +
     '<p class="note2 tight">' + (avg === 'weighted' ? 'Weighted: every weigh-in counts, the most recent the most, so a missed day doesn’t jolt the line.' : '7-day: the plain average of your weigh-ins over the last 7 days.') + '</p>' +
-    '<div class="srow"><span>Track waist</span>' + seg('waistSet', [['off', 'Off'], ['on', 'On']], S.settings.waist ? 'on' : 'off') + '</div>' +
+    '<div class="srow"><span>Track waist</span>' + seg('waistSet', [['on', 'On'], ['off', 'Off']], S.settings.waist ? 'on' : 'off') + '</div>' +
     '<p class="note2 tight">A weekly measurement on the Bodyweight page. With your weight, it shows where the weight is coming off.</p>' +
     '<button class="srow" data-a="goalEdit"><span>Goal weight</span><span class="sv">' + (S.settings.goalKg ? fmt(S.settings.goalKg) + ' kg' : 'None') + ICON.chev + '</span></button>' +
     '<p class="dhead">Workouts</p>' +
@@ -1687,7 +1725,9 @@ function slotSheet() {
     (used.length ? '<p class="dim small" style="margin-top:6px">Also in ' + esc(used.join(', ')) + '</p>' : ''),
     '<div style="margin-top:8px">' + stp('Sets', 'sets', t.sets || 3) +
     '<div class="stp"><span>Reps</span><div class="seg2" role="group" aria-label="Fixed reps or a range"><button class="' + (t.range ? '' : 'on') + '" data-a="repMode" data-v="single" aria-pressed="' + !t.range + '">Fixed</button><button class="' + (t.range ? 'on' : '') + '" data-a="repMode" data-v="range" aria-pressed="' + !!t.range + '">Range</button></div></div>' + reps +
-    (isPart ? '' : stp('Rest', 'rest', secTxt(t.rest || 0), { kind: 'dur' })) + (folded ? more : opened) + historyRow(t.exId) + '</div>' +
+    (isPart ? '' : stp('Rest', 'rest', secTxt(t.rest || 0), { kind: 'dur' })) + (folded ? more : opened) +
+    '<label class="lbl" for="notes" style="margin-top:14px">Notes</label><textarea id="notes" data-ex="' + esc(t.exId) + '" rows="2" placeholder="Cues, settings, rules">' + esc(ex.notes || '') + '</textarea>' +
+    historyRow(t.exId) + '</div>' +
     removeRow(isPart || !sh.isNew),
     '', { title: isPart ? 'Superset exercise' : 'Exercise', cancel: 'cancel', done: 'done' });
 }
@@ -1822,7 +1862,7 @@ function rMenuSheet() {
   return sheetBox('Routine', '<h2>' + esc((r || {}).name || 'Routine') + '</h2>', '<div class="menu">' +
     '<button class="menurow" data-a="rPlan"><span>Plan<small class="menusub">' + esc(pl ? pl.name || 'Untitled plan' : 'Not in a plan') + '</small></span>' + ICON.chev + '</button>' +
     (rs.length > 1 ? row('moveRoutine', 'Move up in the list', ' data-d="-1"' + (pos === 0 ? ' disabled' : '')) + row('moveRoutine', 'Move down in the list', ' data-d="1"' + (pos === rs.length - 1 ? ' disabled' : '')) : '') +
-    row('dupRoutine', 'Duplicate') + '<button class="menurow danger" data-a="delRoutine"><span>Delete</span></button></div>', '<button class="wide" data-a="close">Close</button>');
+    row('dupRoutine', 'Duplicate') + '<button class="menurow danger" data-a="delRoutine"><span>Delete</span></button></div>', '<button class="wide" data-a="close">Cancel</button>');
 }
 function pasteSheet() {
   const sh = UI.sheet;
@@ -1846,6 +1886,7 @@ function sheetHtml() {
   if (UI.screen === 'edit') return ty === 'pick' ? pickSheet() : ty === 'slot' ? slotSheet() : ty === 'ss' ? ssSheet() : ty === 'check' ? checkSheet() : ty === 'addmenu' ? addMenuSheet() : ty === 'rmenu' ? rMenuSheet() : ty === 'rplan' ? rPlanSheet() : ty === 'paste' ? pasteSheet() : '';
   if (UI.screen === 'plan') return ty === 'padd' ? planAddSheet() : ty === 'pmenu' ? planMenuSheet() : ty === 'paste' ? pasteSheet() : '';
   if (ty === 'session') return sessionSheet();
+  if (ty === 'stype') return stypeSheet();
   if (ty === 'backup') return backupSheet();
   if (ty === 'wpad') return wpadSheet();
   if (ty === 'sset') return ssetSheet();
@@ -1887,7 +1928,7 @@ function render() {
   if (meta && meta.content !== tc) meta.content = tc;
   const sc = document.getElementById('scroll');
   if (sc) { if (UI.scrollToCard) { const card = document.getElementById('card'); if (card && sc.contains(card)) card.scrollIntoView({ block: 'nearest' }); } else sc.scrollTop = keep; }
-  UI.scrollToCard = false;
+  UI.scrollToCard = false; listEdges();
   const np = document.querySelector('.paperscreen'); if (np && prevScreen === UI.screen) np.scrollTop = pageKeep;
   const ns = document.querySelector('.sh-b'); if (ns && sheetEl && !ns.parentNode.classList.contains('enter')) ns.scrollTop = sheetKeep;
   sheetEdges();

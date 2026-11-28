@@ -563,3 +563,21 @@ textarea { min-height: 96px; resize: vertical; }
 .ssethead .seg2 { flex: none; }
 .ssethead .seg2 button { min-width: 0; }
 @media (max-width: 374px) { .pcard .spark { width: 76px; } }
+
+/* warm-ups: a size smaller, so the working sets below them show */
+.row.warm { min-height: 44px; }
+.card.hero.warmcard { padding-bottom: 12px; }
+.warmcard .fval { height: 56px; font-size: 48px; letter-spacing: -1px; }
+.warmcard .fval.m { font-size: 42px; } .warmcard .fval.s { font-size: 36px; }
+.warmcard .fx { padding-top: 16px; }
+.warmcard .fcap { margin-top: 6px; }
+/* the set list fades at an edge when there's more to scroll to */
+.scroll.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
+.scroll.more.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 36px), transparent); }
+.scroll.scrolled:not(.more) { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+
+/* the workout list: long names wrap rather than cut off */
+.plm-t b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* a nudge to back up, under the summary's Done */
+.nudge { width: 100%; margin-top: 14px; min-height: 48px; padding: 10px 14px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 14px; background: var(--paper-2); color: var(--ink); text-align: left; font-size: 15px; }
+.nudge b { flex: none; text-decoration: underline; text-underline-offset: 3px; }

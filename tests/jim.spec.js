@@ -693,6 +693,8 @@ test.describe('warm-ups', () => {
     await expect(page.locator('#card')).toContainText('empty bar');
     const r = (await rows(page)).map(t => t.replace(/\s+/g, ' '));
     expect(r.slice(0, 3)).toEqual(['Warm-up 2 6 × 30 kg', 'Warm-up 3 3 × 42.5 kg', 'Warm-up 4 2 × 52.5 kg']);
+    // While warming up, the card says what the working sets will be.
+    await expect(page.locator('#card .card-h')).toContainText('then 4, 4, 4, 4 @ 62.5 kg');
   });
 
   test('light lifts get fewer warm-ups, never one at the working weight', async ({ page }) => {
@@ -951,5 +953,43 @@ test.describe('progress and bodyweight', () => {
     await expect(page.locator('.hero-num.sm')).toContainText('95.5');
     await page.goBack();
     await expect(page.locator('.pcard', { hasText: 'Bodyweight' })).toContainText('Waist 95.5 cm');
+  });
+});
+
+test.describe('found in the UX pass', () => {
+  test('the set type is picked from a short list, so a stray tap changes nothing', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Start');
+    await page.getByRole('button', { name: /^Set 1\. Tap to change the set type/ }).click();
+    await expect(page.locator('.sheet .menurow')).toHaveText(['Working set', 'Drop set', 'To failure']);
+    await tap('Drop set');
+    await expect(page.locator('#card .cardlab')).toHaveText('Set 1 · Drop set');
+  });
+
+  test('the summary compares the sets you did with the same sets last time, not skipped ones', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Start');
+    await tap('Less weight'); // 60 kg, as last time
+    await tap('Log set 1'); // 4 reps against last time's 6
+    await tap('Finish'); await tap('Finish workout');
+    await expect(page.locator('.xr', { hasText: 'Bench press' }).locator('.cmp')).toHaveText('−2 reps');
+  });
+
+  test('notes can be written in the routine editor and show in the workout', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Edit');
+    await page.getByRole('button', { name: /^Bench press/ }).click();
+    await page.locator('#notes').fill('Pause the first rep');
+    await tap('Done'); await tap('Done');
+    await tap('Start');
+    await expect(page.locator('.notebtn')).toContainText('Pause the first rep');
+  });
+
+  test('the checklist says what comes next, sets and all', async ({ page }) => {
+    const seed = JSON.parse(backup);
+    seed.routines[0].blocks.unshift({ kind: 'check', name: 'Warm-up', items: [{ text: 'Bike', ticks: 1 }] });
+    const { tap } = await open(page, { seed: JSON.stringify(seed) });
+    await tap('Start');
+    await expect(page.locator('.then')).toHaveText('Then Bench press: 4, 4, 4, 4 @ 62.5 kg');
   });
 });
