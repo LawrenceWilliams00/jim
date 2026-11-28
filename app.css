@@ -581,3 +581,11 @@ textarea { min-height: 96px; resize: vertical; }
 /* a nudge to back up, under the summary's Done */
 .nudge { width: 100%; margin-top: 14px; min-height: 48px; padding: 10px 14px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 14px; background: var(--paper-2); color: var(--ink); text-align: left; font-size: 15px; }
 .nudge b { flex: none; text-decoration: underline; text-underline-offset: 3px; }
+
+/* the workout list: add an exercise for today */
+.ghost.addex { width: 100%; height: 48px; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
+/* the exercise sheet in a workout: Swap for today · Do this later */
+.twowide { display: flex; gap: 8px; margin-top: 8px; }
+.twowide .wide { flex: 1; margin-top: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); color: var(--cream); font-size: 15px; font-weight: 600; }
+/* fixing a logged set: put it back as not done */
+.unlog { height: 32px; margin: -6px -4px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--gold); }

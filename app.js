@@ -211,8 +211,37 @@ function estStart(ex, last, hi, step) {
 }
 function checkBlock(bl) {
   const items = (bl.items || []).filter(it => String(it.text || '').trim()).map(it => ({ text: it.text.trim(), detail: it.detail || '', timer: it.timer ? Math.round(it.timer * 60) : 0, ticks: Array(clamp(it.ticks || 1, 1, 6)).fill(false) }));
-  const mins = items.reduce((a, it) => a + (it.timer ? it.timer / 60 : 0.75 * it.ticks.length), 0);
+  const mins = items.reduce((a, it) => a + (it.timer ? (it.timer / 60) * it.ticks.length + (it.ticks.length > 1 ? 0.5 * (it.ticks.length - 1) : 0) : 0.75 * it.ticks.length), 0);
   return { kind: 'check', name: String(bl.name || '').trim() || 'Checklist', sub: items.length ? 'About ' + Math.max(1, Math.round(mins)) + ' min' : '', items, done: false, skipped: false };
+}
+// A lift you've already done earlier in the workout (a top set, then back-offs) needs no warm-ups the second time.
+function dropRepeatWarmups(blocks) {
+  const seen = new Set();
+  blocks.forEach(bl => (bl.kind === 'ss' ? bl.parts : bl.kind === 'lift' ? [bl] : []).forEach(b => {
+    if (seen.has(b.exId) && b.sets.some(x => x.kind === 'warm')) { b.sets = b.sets.filter(x => x.kind !== 'warm'); b.warmN = 0; }
+    seen.add(b.exId);
+  }));
+  return blocks;
+}
+// Mid-workout, from the pick sheet: an extra exercise goes at the end; a swap takes the place of the exercise you're on
+// (what's already done of it stays, the rest is skipped). Today only: the routine doesn't change.
+function pickForWorkout(sh, exId) {
+  const c = S.cur; if (!c) return;
+  const used = slotDefaults(exId), inRoutine = S.routines.some(r => slotsOf(r).some(x => x.exId === exId));
+  if (sh.mode === 'curAdd') {
+    c.blocks.push(liftBlock(Object.assign({ kind: 'lift', exId }, used), null, null)); dropRepeatWarmups(c.blocks);
+    UI.sheet = null; touchCur(); render(); toast('Added ' + exName(exId) + ' at the end.'); return;
+  }
+  const pos = sh.pos, blk = c.blocks[pos.bi]; if (!blk) return;
+  const old = blk.kind === 'ss' ? blk.parts[pos.p] : blk, work = old.sets.filter(x => x.kind === 'work'), done = work.filter(x => x.done).length;
+  const slot = Object.assign({ kind: 'lift', exId }, inRoutine ? used : { sets: work.length, lo: old.lo, hi: old.hi, range: old.hi > old.lo, rest: blk.rest, warm: old.warmN || 0, warmMode: old.warmAuto === false ? 'manual' : 'auto' });
+  if (done) slot.sets = Math.max(1, work.length - done);
+  const nb = liftBlock(slot, blk.kind === 'ss' ? blk.rest : null, null);
+  if (blk.kind === 'ss') { if (old.sets.some(x => x.done)) { UI.sheet = null; render(); toast('Part of this superset is done; skip it from the workout list instead.'); return; } nb.sets = nb.sets.filter(x => x.kind === 'work'); blk.parts[pos.p] = nb; }
+  else if (old.sets.some(x => x.done)) { old.sets.forEach(x => { if (isOpen(x)) x.skipped = true; }); c.blocks.splice(pos.bi + 1, 0, nb); }
+  else c.blocks[pos.bi] = nb;
+  dropRepeatWarmups(c.blocks); c.fix = null; c.pick = null;
+  UI.sheet = null; UI.scrollToCard = true; touchCur(); render(); toast('Swapped for ' + exName(exId) + ', today only.');
 }
 function makeSession(r) {
   const blocks = [];
@@ -221,6 +250,7 @@ function makeSession(r) {
     else if (bl.kind === 'ss') { const parts = (bl.parts || []).map((p, pi) => liftBlock(p, bl.rest != null ? bl.rest : 90, { rid: r.id, bi, p: pi })); if (parts.length) blocks.push({ kind: 'ss', rest: bl.rest != null ? bl.rest : 90, src: { rid: r.id, bi }, parts }); }
     else blocks.push(liftBlock(bl, null, { rid: r.id, bi }));
   });
+  dropRepeatWarmups(blocks);
   return { id: uid('s'), routineId: r.id, name: String(r.name || '').trim() || 'Workout', startedAt: now(), blocks, rest: null, over: null, pick: null, fix: null, cardio: null, updatedAt: now() };
 }
 function estimateMin(r) {
@@ -359,7 +389,8 @@ const padParent = () => (UI.sheet && UI.sheet.type === 'change' ? UI.sheet : nul
 function skipSet() {
   const c = S.cur, t = nextOpen(c); if (!t) return;
   const b = c.blocks[t.bi];
-  if (b.kind === 'check') b.skipped = true; else liftAt(c, t).sets[t.i].skipped = true;
+  if (b.kind === 'check') b.skipped = true;
+  else { const l = liftAt(c, t); if (l.sets[t.i].added) l.sets.splice(t.i, 1); else l.sets[t.i].skipped = true; }
   c.over = null; c.pick = null; touchCur();
   if (!nextOpen(c)) { finish(); return; }
   UI.scrollToCard = true; render();
@@ -380,9 +411,12 @@ function settleStale() {
   if (UI.screen === 'train') UI.screen = 'today';
   touchCur();
 }
+// When you last did anything in a workout: the last set logged, or the start.
+function lastActive(c) { return Math.max(c.startedAt || 0, ...liftsOf(c).flatMap(b => b.sets.filter(x => x.done && x.at).map(x => x.at))); }
+const idleLong = c => now() - lastActive(c) > 45 * 60 * 1000;
 function finish() {
   const c = S.cur; if (!c) return;
-  const sess = closeCur(now());
+  const sess = closeCur(idleLong(c) ? lastActive(c) + 60 * 1000 : now());
   UI.summary = sess; UI.screen = 'summary'; UI.sheet = null; UI.sel = null; UI.toast = null; UI.lastLog = null;
   letSleep(); saveSession(); touchCur(); render();
 }
@@ -605,11 +639,14 @@ const A = {
     const sh = UI.sheet, r = curRoutine();
     let exId = d.id;
     if (!exId) { const ex = ensureEx(sh.q); saveEx(ex); exId = ex.id; }
+    if (sh.mode === 'curAdd' || sh.mode === 'curSwap') return pickForWorkout(sh, exId);
     const def = slotDefaults(exId);
     if (sh.mode === 'add') { r.blocks.push(Object.assign({ kind: 'lift', exId }, def)); saveRoutine(r); UI.sheet = { type: 'slot', bi: r.blocks.length - 1, isNew: true, snap: null }; render(); return; }
     if (sh.mode === 'part') { const bl = r.blocks[sh.parent.bi]; const pd = Object.assign({ exId }, def); delete pd.rest; bl.parts.push(pd); saveRoutine(r); UI.sheet = sh.parent; render(); return; }
     if (sh.mode === 'swap') { const back = sh.parent, bl = r.blocks[back.bi], s = back.p != null ? bl.parts[back.p] : bl, old = s.exId; s.exId = exId; saveRoutine(r); pruneEx([old]); UI.sheet = back; render(); }
   },
+  curAdd: () => { UI.focus = '#pick-q'; UI.sheet = { type: 'pick', mode: 'curAdd', q: '', parent: UI.sheet }; render(); },
+  curSwap: () => { UI.focus = '#pick-q'; UI.sheet = { type: 'pick', mode: 'curSwap', q: '', pos: UI.sheet.pos, parent: UI.sheet }; render(); },
   pickCancel: () => { UI.sheet = UI.sheet.parent || null; render(); },
   swapEx: () => { UI.focus = '#pick-q'; UI.sheet = { type: 'pick', mode: 'swap', q: '', parent: UI.sheet }; render(); },
   addPart: () => { UI.focus = '#pick-q'; UI.sheet = { type: 'pick', mode: 'part', q: '', parent: UI.sheet }; render(); },
@@ -624,8 +661,8 @@ const A = {
     else if (f === 'step') { const ex = exById(t.exId); if (ex) { const cur = ex.step || 2.5; ex.step = dv > 0 ? (STEPS.find(x => x > cur + 1e-9) || STEPS[STEPS.length - 1]) : (STEPS.slice().reverse().find(x => x < cur - 1e-9) || STEPS[0]); saveEx(ex); } }
     changed(); },
   repMode: d => { const t = sheetSlot(); if (!t) return; t.range = d.v === 'range'; if (t.range && (t.hi || 0) <= t.lo) t.hi = t.lo + 2; S.settings.rangeMode = t.range; saveSettings(); changed(); },
-  item: d => { const bl = sheetBlock(); if (!bl) return; const it = bl.items[+d.i]; if (d.f === 'ticks') it.ticks = clamp((it.ticks || 1) + +d.d, 1, 6); if (d.f === 'timer') it.timer = clamp((it.timer || 0) + +d.d, 1, 60); changed(); },
-  itemKind: d => { const bl = sheetBlock(); if (!bl) return; const it = bl.items[+d.i]; if (d.v === 'timer') { it.timer = it.timer || 5; it.ticks = 1; } else it.timer = 0; changed(); },
+  item: d => { const bl = sheetBlock(); if (!bl) return; const it = bl.items[+d.i]; if (d.f === 'ticks') it.ticks = clamp((it.ticks || 1) + +d.d, 1, 6); if (d.f === 'timer') { const sec = Math.round((it.timer || 0) * 60), dv = +d.d > 0 ? (sec < 120 ? 15 : sec < 300 ? 30 : 60) : -(sec <= 120 ? 15 : sec <= 300 ? 30 : 60); it.timer = clamp(sec + dv, 10, 3600) / 60; } changed(); },
+  itemKind: d => { const bl = sheetBlock(); if (!bl) return; const it = bl.items[+d.i]; if (d.v === 'timer') it.timer = it.timer || 1; else it.timer = 0; changed(); },
   addItem: () => { const bl = sheetBlock(); bl.items.push({ text: '', detail: '', ticks: 1, timer: 0 }); UI.focus = '[data-ci="' + (bl.items.length - 1) + '"][data-cf="text"]'; changed(); },
   delItem: d => { const bl = sheetBlock(); bl.items.splice(+d.i, 1); changed(); },
   remove: () => {
@@ -654,6 +691,7 @@ const A = {
   },
   // checklist during training
   tick: d => { const b = S.cur.blocks[+d.bi], it = b.items[+d.it]; it.ticks[+d.k] = !it.ticks[+d.k]; touchCur(); render(); },
+  tickAll: d => { const it = S.cur.blocks[+d.bi].items[+d.it]; it.ticks = it.ticks.map(() => false); touchCur(); render(); },
   cardio: d => { const c = S.cur; unlockAudio(); if (c.cardio) c.cardio = null; else { const it = c.blocks[+d.bi].items[+d.it]; c.cardio = { bi: +d.bi, it: +d.it, endsAt: now() + it.timer * 1000 }; } touchCur(); render(); },
   checkDone: () => { const t = nextOpen(S.cur); if (!t) return; S.cur.blocks[t.bi].done = true; S.cur.cardio = null; touchCur(); if (!nextOpen(S.cur)) { finish(); return; } render(); },
   // set editing
@@ -662,6 +700,7 @@ const A = {
   kgDn: () => edit((x, b) => { x.kg = x.kg == null ? null : Math.max(0, r2(x.kg - b.step)); }),
   kgUp: () => edit((x, b) => { x.kg = x.kg == null ? b.step : r2(x.kg + b.step); }),
   type: () => openSheet({ type: 'stype' }),
+  unlog: () => unlog(),
   typeSet: d => { UI.sheet = null; edit(x => { x.type = clamp(+d.v || 0, 0, TYPES.length - 1); }); },
   // from the Change sheet, the pad goes back to it when done
   padReps: () => openSheet({ type: 'pad', field: 'reps', buf: '', parent: padParent() }),
@@ -672,7 +711,7 @@ const A = {
   fixCancel: () => { const c = S.cur, f = c.fix; if (!f) return; const b = liftAt(c, f), x = b.sets[f.i]; if (f.was) Object.assign(x, f.was); refreshWarm(b); c.fix = null; touchCur(); render(); },
   log: () => logSet(),
   skip: () => skipSet(),
-  add: () => { const c = S.cur, t = target(c); if (!t) return; const b = liftAt(c, t), src = b.sets[b.sets.length - 1]; b.sets.push({ kind: 'work', reps: src.reps, kg: src.kg, done: false, skipped: false, touched: false, type: 0 }); touchCur(); render(); },
+  add: () => { const c = S.cur, t = target(c); if (!t) return; const b = liftAt(c, t), src = b.sets[b.sets.length - 1]; b.sets.push({ kind: 'work', added: true, reps: src.reps, kg: src.kg, done: false, skipped: false, touched: false, type: 0 }); touchCur(); render(); },
   plan: () => openSheet({ type: 'plan' }),
   slotMore: () => { UI.slotMore = true; render(); },
   // equipment is optional: tapping the chosen one again clears it
@@ -869,7 +908,7 @@ const typing = () => { const ae = document.activeElement; return !!(ae && ae.mat
 function tick() {
   const c = S.cur; let changedNow = false;
   if (c && c.rest && now() >= c.rest.endsAt) { c.over = { since: c.rest.endsAt }; c.rest = null; changedNow = true; if (UI.sheet && UI.sheet.type === 'change') UI.sheet = null; else if (UI.sheet && UI.sheet.parent && UI.sheet.parent.type === 'change') UI.sheet.parent = null; if (document.visibilityState === 'visible' && now() - c.over.since < 3000) beep(); UI.scrollToCard = true; }
-  if (c && c.cardio && now() >= c.cardio.endsAt) { const it = c.blocks[c.cardio.bi] && c.blocks[c.cardio.bi].items[c.cardio.it]; if (it) it.ticks = it.ticks.map(() => true); const late = now() - c.cardio.endsAt; c.cardio = null; changedNow = true; if (late < 3000) beep(); }
+  if (c && c.cardio && now() >= c.cardio.endsAt) { const it = c.blocks[c.cardio.bi] && c.blocks[c.cardio.bi].items[c.cardio.it]; if (it) { const k = it.ticks.indexOf(false); if (k >= 0) it.ticks[k] = true; } const late = now() - c.cardio.endsAt; c.cardio = null; changedNow = true; if (late < 3000) beep(); }
   if (changedNow) { touchCur(); if (UI.screen !== 'edit' && !typing()) render(); return; } // while typing, the next tap brings the screen up to date
   document.querySelectorAll('[data-tick]').forEach(el => {
     const k = el.dataset.tick;
@@ -1052,6 +1091,14 @@ function stypeSheet() {
     '<div class="menu">' + TYPES.map((l, k) => '<button class="menurow' + (k === cur ? ' on' : '') + '" data-a="typeSet" data-v="' + k + '" aria-pressed="' + (k === cur) + '"><span>' + l + '</span>' + (k === cur ? ICON.check : '') + '</button>').join('') + '</div>',
     '<button class="wide" data-a="close">Cancel</button>');
 }
+// While fixing a logged set: put it back as not done (logged by mistake, or too early).
+function unlog() {
+  const c = S.cur, f = c && c.fix; if (!f) return;
+  const x = liftAt(c, f).sets[f.i]; if (f.was) Object.assign(x, { reps: f.was.reps, kg: f.was.kg, type: f.was.type, touched: f.was.touched });
+  x.done = false; x.at = null; c.fix = null; c.over = null; UI.lastLog = null;
+  if (c.rest && c.rest.from && c.rest.from.bi === f.bi && c.rest.from.i === f.i && c.rest.from.p === f.p) c.rest = null;
+  UI.scrollToCard = true; touchCur(); render();
+}
 function cardLab(b, x, i, fixing) {
   const label = setLabel(b, i) + (x.kind === 'work' && x.type ? ' · ' + TYPES[x.type] : '') + (fixing ? ', fixing' : '');
   return x.kind === 'work' ? '<button class="cardlab" data-a="type" aria-label="' + label + '. Tap to change the set type">' + esc(label) + ICON.down + '</button>' : '<b class="cardlab">' + esc(label) + '</b>';
@@ -1094,7 +1141,7 @@ function liftHead(c, t, b) {
 function liftActions(c, b, t) {
   const tx = b.sets[t.i];
   const label = c.fix ? 'Save' : tx.kg == null ? 'Set a weight' : 'Log ' + (tx.kind === 'warm' ? 'warm-up ' : 'set ') + b.sets.slice(0, t.i + 1).filter(y => y.kind === tx.kind).length;
-  return '<div class="actions">' + (c.fix ? '<button class="skip" data-a="fixCancel">Cancel</button>' : '<button class="skip" data-a="skip">Skip</button>') + '<button class="primary" data-a="log">' + label + '</button></div>';
+  return '<div class="actions">' + (c.fix ? '<button class="skip" data-a="fixCancel">Cancel</button>' : '<button class="skip" data-a="skip">' + (tx.added ? 'Remove' : 'Skip') + '</button>') + '<button class="primary" data-a="log">' + label + '</button></div>';
 }
 // The set you're on: big numbers you can tap to type, with − and + under each.
 function bigSet(b, x) {
@@ -1109,7 +1156,7 @@ function bigSet(b, x) {
 }
 function liftScreen(c, t) {
   const b = liftAt(c, t);
-  const card = (x, i) => '<div class="card hero' + (x.kind === 'warm' ? ' warmcard' : '') + '" id="card"><div class="card-h">' + cardLab(b, x, i, !!c.fix) + '<span class="dim small">' + esc(x.kind === 'warm' ? thenLine(b) : lastLine(b, x, i)) + '</span></div>' + bigSet(b, x) + '</div>';
+  const card = (x, i) => '<div class="card hero' + (x.kind === 'warm' ? ' warmcard' : '') + '" id="card"><div class="card-h">' + cardLab(b, x, i, !!c.fix) + (c.fix ? '<button class="unlog" data-a="unlog">Not done yet</button>' : '<span class="dim small">' + esc(x.kind === 'warm' ? thenLine(b) : lastLine(b, x, i)) + '</span>') + '</div>' + bigSet(b, x) + '</div>';
   return topHtml(c) + overHtml(c) + liftHead(c, t, b) +
     '<div class="scroll" id="scroll">' + setRows(c, t, b, card) + '<button class="addbtn" data-a="add">' + ICON.plus + 'Add a set</button></div>' + liftActions(c, b, t);
 }
@@ -1149,8 +1196,9 @@ function checkScreen(c, t) {
     let right;
     if (it.timer) {
       const run = c.cardio && c.cardio.bi === t.bi && c.cardio.it === ii;
-      right = it.ticks[0] && !run ? '<button class="tick on" data-a="tick" data-bi="' + t.bi + '" data-it="' + ii + '" data-k="0" aria-label="' + esc(it.text) + ', done">' + ICON.check + '</button>'
-        : '<button class="pill' + (run ? ' run' : '') + '" data-a="cardio" data-bi="' + t.bi + '" data-it="' + ii + '">' + (run ? '<span data-tick="cardio">' + mmss(c.cardio.endsAt - now()) + '</span> · Stop' : 'Start ' + secTxt(it.timer)) + '</button>';
+      const n = it.ticks.length, next = it.ticks.indexOf(false), round = n > 1 ? ' · ' + (next + 1) + ' of ' + n : '';
+      right = next < 0 && !run ? '<button class="tick on" data-a="tickAll" data-bi="' + t.bi + '" data-it="' + ii + '" aria-label="' + esc(it.text) + ', done. Tap to do it again">' + ICON.check + '</button>'
+        : '<button class="pill' + (run ? ' run' : '') + '" data-a="cardio" data-bi="' + t.bi + '" data-it="' + ii + '">' + (run ? '<span data-tick="cardio">' + mmss(c.cardio.endsAt - now()) + '</span> · Stop' : 'Start ' + secTxt(it.timer) + round) + '</button>';
     } else right = '<div class="ck-sets">' + it.ticks.map((on, k) => '<button class="tick' + (on ? ' on' : '') + '" data-a="tick" data-bi="' + t.bi + '" data-it="' + ii + '" data-k="' + k + '" aria-pressed="' + on + '" aria-label="' + esc(it.text) + (it.ticks.length > 1 ? ', round ' + (k + 1) : '') + '">' + ICON.check + '</button>').join('') + '</div>';
     return '<div class="ck"><div class="ck-t"><b>' + esc(it.text) + '</b>' + (it.detail ? '<span>' + esc(it.detail) + '</span>' : '') + '</div>' + right + '</div>';
   }).join('');
@@ -1188,6 +1236,7 @@ function restScreen(c) {
 // ---------- paper screens ----------
 const blockName = b => (b.kind === 'check' ? b.name || 'Checklist' : b.kind === 'ss' ? (b.parts || []).map(p => exName(p.exId)).join(' + ') || 'Superset' : exName(b.exId));
 // Everything lives on this phone. Once there's a fair bit and the last backup is 2 weeks old (or there's none), say so.
+const agoTxt = t => { const m = Math.round((now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 36 * 60 ? Math.round(m / 60) + ' h ago' : dateTxt(t); };
 function backupNudge() {
   const t = S.settings.lastBackup, since = S.sessions.filter(x => !t || x.endedAt > t).length;
   if (since < 5 || (t && now() - t < 14 * DAY)) return '';
@@ -1197,7 +1246,7 @@ function backupTxt() { const t = S.settings.lastBackup; return t ? 'Backed up ' 
 function todayScreen() {
   const d = new Date(), c = S.cur, rs = routinesSorted(), sug = suggestedRoutine(), sel = routineById(UI.sel) || sug;
   let main;
-  if (c) main = '<div class="wcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><b style="font-size:22px;min-width:0">' + esc(c.name) + '</b><span data-tick="elapsed" style="font-size:17px">' + mmss(now() - c.startedAt) + '</span></div><div style="margin-top:10px">' + pipsHtml(c, false, true) + '</div><button class="primary" style="width:100%;margin-top:16px" data-a="resume">Resume</button></div>';
+  if (c) main = '<div class="wcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><b style="font-size:22px;min-width:0">' + esc(c.name) + '</b>' + (idleLong(c) ? '<span class="dim" style="font-size:15px">Last set ' + agoTxt(lastActive(c)) + '</span>' : '<span data-tick="elapsed" style="font-size:17px">' + mmss(now() - c.startedAt) + '</span>') + '</div><div style="margin-top:10px">' + pipsHtml(c, false, true) + '</div><button class="primary" style="width:100%;margin-top:16px" data-a="resume">Resume</button></div>';
   else {
     const ap = activePlan(), inPlan = ap ? routinesIn(ap.id) : [], plans = plansSorted().filter(pl => pl !== ap), loose = routinesIn(null);
     const rrow = r => '<button class="orow" data-a="pickRoutine" data-id="' + esc(r.id) + '"><span style="min-width:0"><b>' + esc(r.name || 'Untitled routine') + '</b><span class="sub">' + esc(routineSummary(r)) + '</span></span>' + (r === sug ? '<span class="tag">Next</span>' : '') + ICON.chev + '</button>';
@@ -1637,7 +1686,7 @@ function parseField(kind, raw) {
 // Current text for a field, read back from the data (so clamping shows).
 function fieldText(act, f, i) {
   if (act === 'restAdj') return secTxt(S.cur.blocks[UI.sheet.pos.bi].rest || 0);
-  if (act === 'item') { const it = sheetBlock().items[i]; return f === 'ticks' ? String(it.ticks || 1) : it.timer ? it.timer + ' min' : 'Off'; }
+  if (act === 'item') { const it = sheetBlock().items[i]; return f === 'ticks' ? String(it.ticks || 1) : it.timer ? secTxt(Math.round(it.timer * 60)) : 'Off'; }
   const t = sheetSlot(); if (!t) return '';
   if (f === 'sets') return String(t.sets || 3);
   if (f === 'lo') return String(t.lo);
@@ -1661,7 +1710,10 @@ function setSlotField(f, v) {
   else if (f === 'step') { const ex = exById(t.exId); if (ex) { ex.step = clamp(r2(v), 0.25, 50); saveEx(ex); } }
   saveRoutine(curRoutine());
 }
-function setItemField(i, f, v) { const bl = sheetBlock(); if (!bl) return; const it = bl.items[i]; if (f === 'ticks') it.ticks = clamp(Math.round(v), 1, 6); if (f === 'timer') it.timer = clamp(Math.round(v), 1, 60); saveRoutine(curRoutine()); }
+function setItemField(i, f, v) { const bl = sheetBlock(); if (!bl) return; const it = bl.items[i]; if (f === 'ticks') it.ticks = clamp(Math.round(v), 1, 6); if (f === 'timer') it.timer = clamp(Math.round(v), 10, 3600) / 60; saveRoutine(curRoutine()); }
+// A checklist item's timer, as you'd say it: "5 min", "0:30"; with rounds, "0:30 × 3".
+const itemTimeTxt = it => { const sec = Math.round(it.timer * 60); return sec % 60 ? secTxt(sec) : sec / 60 + ' min'; };
+const itemChip = it => (it.timer ? itemTimeTxt(it) + ((it.ticks || 1) > 1 ? ' × ' + it.ticks : '') : '×' + (it.ticks || 1));
 function setTrainRest(v) {
   const blk = S.cur.blocks[UI.sheet.pos.bi]; blk.rest = clamp(Math.round(v), 0, 600);
   if (blk.kind === 'ss') blk.parts.forEach(p => { p.rest = blk.rest; });
@@ -1676,7 +1728,7 @@ function commitField(el) {
   document.querySelectorAll('.stpv').forEach(x => { const txt = fieldText(x.dataset.sact, x.dataset.sf, x.dataset.i != null ? +x.dataset.i : null); x.value = txt; x.dataset.orig = txt; x.dataset.raw = txt; });
   // a checklist item's chip shows its ticks or timer, so it follows a typed value too
   const bl = act === 'item' && sheetBlock(), it = bl && bl.items[i], chip = it && document.querySelector('.ckchip[data-i="' + i + '"]');
-  if (chip) chip.textContent = it.timer ? it.timer + ' min' : '×' + (it.ticks || 1);
+  if (chip) chip.textContent = itemChip(it);
 }
 function removeRow(canRemove) { return canRemove ? '<div class="moverow"><button class="rm" data-a="remove">Remove</button></div>' : ''; }
 // A sheet slides up from the bottom. Pass `form` instead of a footer and it's a full-screen editor with Cancel/Done in a top bar,
@@ -1688,7 +1740,7 @@ function sheetBox(label, head, body, foot, form) {
 }
 function pickSheet() {
   const sh = UI.sheet, q = sh.q || '';
-  const title = sh.mode === 'swap' ? 'Change exercise' : sh.mode === 'part' ? 'Add to superset' : 'Add exercise';
+  const title = sh.mode === 'swap' ? 'Change exercise' : sh.mode === 'part' ? 'Add to superset' : sh.mode === 'curSwap' ? 'Swap for today' : 'Add exercise';
   return sheetBox(title, '<input id="pick-q" class="sin" value="' + esc(q) + '" placeholder="Search or type a new name" aria-label="Search exercises" autocomplete="off" autocapitalize="sentences" enterkeyhint="go">',
     '<div class="picklist">' + pickListHtml() + '</div>', '', { title, cancel: 'pickCancel' });
 }
@@ -1745,10 +1797,10 @@ function checkSheet() {
     const open = UI.ckSel === i;
     const text = '<input class="sin" autocapitalize="sentences" enterkeyhint="next" data-ci="' + i + '" data-cf="text" value="' + esc(it.text) + '" placeholder="Item" aria-label="Item ' + (i + 1) + '" style="flex:1.4;min-width:0">';
     const detail = '<input class="sin" autocapitalize="sentences" enterkeyhint="next" data-ci="' + i + '" data-cf="detail" value="' + esc(it.detail) + '" placeholder="2 × 15" aria-label="Item ' + (i + 1) + ' detail" style="flex:1;min-width:0">';
-    const chip = '<button class="ckchip' + (open ? ' on' : '') + '" data-a="ckSel" data-i="' + i + '" aria-expanded="' + open + '" aria-label="Item ' + (i + 1) + ': ' + (it.timer ? it.timer + ' minute timer' : (it.ticks || 1) + (it.ticks > 1 ? ' ticks' : ' tick')) + '. Tap to change">' + (it.timer ? it.timer + ' min' : '×' + (it.ticks || 1)) + '</button>';
-    // An item is ticked off or timed, not both: pick which, then set just that one.
+    const chip = '<button class="ckchip' + (open ? ' on' : '') + '" data-a="ckSel" data-i="' + i + '" aria-expanded="' + open + '" aria-label="Item ' + (i + 1) + ': ' + (it.timer ? itemTimeTxt(it) + ' timer' + ((it.ticks || 1) > 1 ? ', ' + it.ticks + ' rounds' : '') : (it.ticks || 1) + (it.ticks > 1 ? ' ticks' : ' tick')) + '. Tap to change">' + itemChip(it) + '</button>';
+    // An item is ticked off, or timed (with rounds, for holds like 3 × 30 s).
     const kind = '<div class="seg2 ckkind" role="group" aria-label="Item ' + (i + 1) + ': ticks or a timer">' + [['ticks', 'Ticks', !it.timer], ['timer', 'Timer', !!it.timer]].map(([v, l, on]) => '<button class="' + (on ? 'on' : '') + '" data-a="itemKind" data-i="' + i + '" data-v="' + v + '" aria-pressed="' + on + '">' + l + '</button>').join('') + '</div>';
-    const more = open ? '<div class="ckmore">' + kind + (it.timer ? stp('Minutes', 'timer', it.timer + ' min', { act: 'item', i, kind: 'min', name: 'Timer for item ' + (i + 1) }) : stp('Ticks', 'ticks', it.ticks || 1, { act: 'item', i, name: 'Ticks for item ' + (i + 1) })) +
+    const more = open ? '<div class="ckmore">' + kind + (it.timer ? stp('Time', 'timer', secTxt(Math.round(it.timer * 60)), { act: 'item', i, kind: 'dur', name: 'Timer for item ' + (i + 1) }) + stp('Rounds', 'ticks', it.ticks || 1, { act: 'item', i, name: 'Rounds for item ' + (i + 1) }) : stp('Ticks', 'ticks', it.ticks || 1, { act: 'item', i, name: 'Ticks for item ' + (i + 1) })) +
       '<button class="rmitem" data-a="delItem" data-i="' + i + '">Remove item</button></div>' : '';
     return '<div class="item' + (open ? ' open' : '') + '"><div class="two">' + text + detail + chip + '</div>' + more + '</div>';
   }).join('');
@@ -1797,7 +1849,7 @@ function exSheet() {
     '<div style="margin-top:8px">' + stp(blk.kind === 'ss' ? 'Rest after round' : 'Rest', 'rest', secTxt(rest), { act: 'restAdj', d: 15, kind: 'dur' }) + '</div>' +
     '<label class="lbl">History</label>' +
     (hist.length ? hist.map(h => '<div class="hrow">' + esc(h.sets.map(x => x.reps).join(', ') + ' @ ' + kgVal(h.sets[0].kg) + unit(h.sets[0].kg)) + '<span>' + esc(dateTxt(h.at) + ', ' + h.name) + '</span></div>').join('') + historyRow(b.exId) : '<p class="dim" style="margin-top:6px">Nothing yet</p>') +
-    '<button class="wide" data-a="later">Do this later</button>', '', { title: b.name, done: 'close' });
+    '<div class="twowide"><button class="wide" data-a="curSwap">Swap for today</button><button class="wide" data-a="later">Do this later</button></div>', '', { title: b.name, done: 'close' });
 }
 function finishSheet() {
   let left = 0; S.cur.blocks.forEach(b => { if (b.kind !== 'check') (b.kind === 'ss' ? b.parts : [b]).forEach(p => { left += p.sets.filter(x => x.kind === 'work' && isOpen(x)).length; }); });
@@ -1840,7 +1892,7 @@ function planSheet() {
   const c = S.cur, open = nextOpen(c);
   const rows = c.blocks.map((b, bi) => {
     const st = blockState(b), cur = open && open.bi === bi, sets = blockSets(b), work = sets ? sets.filter(x => x.kind === 'work') : [];
-    const sub = st === 'skipped' ? 'Skipped' : b.kind === 'check' ? (b.done ? 'Done' : plural(b.items.length, 'item')) : (b.kind === 'ss' ? 'Superset, ' : '') + (work.some(x => x.done) || st === 'done' ? work.filter(x => x.done).length + ' of ' : '') + plural(work.length, 'set');
+    const sub = st === 'skipped' ? 'Skipped' : b.kind === 'check' ? (b.done ? 'Done' : plural(b.items.length, 'item')) : (b.kind === 'ss' ? 'Superset, ' : '') + (work.some(x => x.done) || st === 'done' ? work.filter(x => x.done).length + ' of ' : '') + plural(work.length, 'set') + (b.kind === 'lift' ? ' · ' + range(b.lo, b.hi) + ' reps' : '');
     const icon = st === 'done' ? '<span class="pls on">' + ICON.check + '</span>' : cur ? '<span class="pls cur"></span>' : st === 'skipped' ? '<span class="pls sk"></span>' : '<span class="pls"></span>';
     const name = '<span class="plm-t"><b>' + esc(blockTitle(b)) + '</b><span class="sub">' + (cur ? 'Now · ' : '') + esc(sub) + '</span></span>';
     let main, ctl = '';
@@ -1849,7 +1901,7 @@ function planSheet() {
     if (st === 'open') ctl = '<button class="plx" data-a="planSkip" data-bi="' + bi + '" aria-label="Skip ' + esc(blockTitle(b)) + '">Skip</button>'; else if (st === 'skipped') ctl = '<button class="plx" data-a="planBack" data-bi="' + bi + '" aria-label="Bring back ' + esc(blockTitle(b)) + '">Bring back</button>';
     return '<div class="plr' + (cur ? ' cur' : '') + (st !== 'open' ? ' ' + st : '') + '">' + icon + main + ctl + '</div>';
   }).join('');
-  return sheetBox('This workout', '<h2>This workout</h2>', '<div class="plist">' + rows + '</div>', '<button class="primary" data-a="close">Done</button>');
+  return sheetBox('This workout', '<h2>This workout</h2>', '<div class="plist">' + rows + '</div><button class="ghost addex" data-a="curAdd">' + ICON.plus + 'Add an exercise</button>', '<button class="primary" data-a="close">Done</button>');
 }
 // 5a: one Add button, and the routine's own actions behind ⋯
 function addMenuSheet() {
@@ -1891,6 +1943,7 @@ function sheetHtml() {
   if (ty === 'wpad') return wpadSheet();
   if (ty === 'sset') return ssetSheet();
   if (!c) return '';
+  if (ty === 'pick') return pickSheet();
   if (ty === 'plan') return planSheet();
   return ty === 'pad' ? padSheet() : ty === 'change' ? changeSheet() : ty === 'ex' ? exSheet() : ty === 'finish' ? finishSheet() : '';
 }

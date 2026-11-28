@@ -58,8 +58,18 @@ A whole plan is a list of routines: `{ "plan": "Push Pull Legs", "routines": [ {
 - `reps` is a number (`8`) or a range (`"6-8"`, `"6 to 8"`). `rest` is in seconds (`90`), minutes (`"2 min"`, `3`), or `"2:30"`. Plain numbers of 9 or less count as minutes, the same as typing in the editor.
 - `equipment` is optional: `"barbell"`, `"dumbbell"`, `"machine"` or `"bodyweight"`. `"bar": 15` sets a barbell's bar weight (20 kg if left out).
 - `warmups` goes from 0 to 4 (none inside a superset). Add `"warmup_mode": "manual"` to set the warm-up weights yourself.
-- Checklist items are text (`"Name | detail"`) or `{ "text", "detail", "ticks" }`, or `{ "text", "timer" }` with the timer in minutes.
+- Checklist items are text (`"Name | detail"`) or `{ "text", "detail", "ticks" }`, or `{ "text", "timer" }` with the timer in minutes (0.5 = 30 s). A timer with `"ticks": 3` is 3 timed rounds, for holds.
 - Anything you leave out gets the usual defaults. Code fences, text around the JSON, curly quotes and trailing commas are all fine.
+
+## During a workout
+
+- **Equipment busy:** the workout list (tap the bars at the top) does any exercise now, skips one, or brings it back. An exercise's sheet (tap its name) has **Do this later**.
+- **Swap for today:** an exercise's sheet swaps it for another just for this workout. What you've already done of it stays; the routine doesn't change. To change it for good, use **Change** in the routine editor.
+- **Add an exercise** at the bottom of the workout list puts an extra one at the end, for today only.
+- **Top set, then back-offs:** add the same exercise twice to a routine with different rep ranges (say 1 × 4–6, then 3 × 8–10). The second one skips warm-ups, and the first time it starts from your est. 1RM.
+- **Logged by mistake:** tap a logged set (or **Edit** on the rest screen), then **Not done yet**. A set you added and don't want: **Remove**, where Skip was.
+- **Timed holds:** a checklist item can be a timer with rounds (3 × 0:30). **Start** runs one round at a time.
+- **Forgot to finish:** if you finish a workout more than 45 minutes after your last set, it ends at that set, so the time is right. After 12 hours it's finished for you.
 
 ## Starting weights
 

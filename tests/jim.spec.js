@@ -377,19 +377,22 @@ test('numbers in the editors can be typed as well as stepped', async ({ page }) 
   await add('Checklist');
   await page.keyboard.type('Bike');
   await page.locator('.ckchip').first().click();
-  // An item is ticked or timed: only the one that applies is shown.
+  // An item is ticked, or timed with rounds.
   await type('#v-ticks-0', '3');
   await expect(page.locator('#v-ticks-0')).toHaveValue('3');
   await expect(page.locator('#v-timer-0')).toHaveCount(0);
   await tap('Timer');
-  await expect(page.locator('#v-ticks-0')).toHaveCount(0);
+  // A timed item has rounds too (3 × 30 s holds): the ticks carry over as rounds.
+  await expect(page.locator('#v-ticks-0')).toHaveValue('3');
   await type('#v-timer-0', '8');
-  await expect(page.locator('#v-timer-0')).toHaveValue('8 min');
-  await expect(page.locator('.ckchip').first()).toHaveText('8 min');
+  await expect(page.locator('#v-timer-0')).toHaveValue('8:00');
+  await expect(page.locator('.ckchip').first()).toHaveText('8 min × 3');
+  await type('#v-timer-0', '30');
+  await expect(page.locator('.ckchip').first()).toHaveText('0:30 × 3');
   await type('#v-timer-0', '0'); // a timer can't be zero; switch to Ticks for that
-  await expect(page.locator('#v-timer-0')).toHaveValue('1 min');
+  await expect(page.locator('#v-timer-0')).toHaveValue('0:10');
   await tap('Ticks');
-  await expect(page.locator('.ckchip').first()).toHaveText('×1');
+  await expect(page.locator('.ckchip').first()).toHaveText('×3');
 });
 
 test('the workout list does an exercise now, skips one, and brings it back', async ({ page }) => {
@@ -991,5 +994,95 @@ test.describe('found in the UX pass', () => {
     const { tap } = await open(page, { seed: JSON.stringify(seed) });
     await tap('Start');
     await expect(page.locator('.then')).toHaveText('Then Bench press: 4, 4, 4, 4 @ 62.5 kg');
+  });
+});
+
+test.describe('at the gym', () => {
+  // Bench as a heavy top set then back-offs: the same exercise twice, at different rep ranges.
+  const topAndBackoffs = (() => {
+    const s = JSON.parse(backup);
+    s.exercises['x-bench-press'].equip = 'barbell';
+    s.routines[0].blocks = [{ kind: 'lift', exId: 'x-bench-press', sets: 1, lo: 4, hi: 6, range: true, rest: 0, warm: 3 }, { kind: 'lift', exId: 'x-bench-press', sets: 3, lo: 8, hi: 10, range: true, rest: 0, warm: 3 }, { kind: 'lift', exId: 'x-back-squat', sets: 3, lo: 5, hi: 8, range: true, rest: 0, warm: 0 }];
+    return JSON.stringify(s);
+  })();
+
+  test('back-off sets of a lift you have just done get no warm-ups, and start from your est. 1RM', async ({ page }) => {
+    const { tap } = await open(page, { seed: topAndBackoffs });
+    await tap('Start');
+    for (let i = 1; i <= 3; i++) await tap('Log warm-up ' + i);
+    await tap('Log set 1'); // the top set: 4 × 62.5 kg
+    await expect(page.locator('#card .cardlab')).toHaveText('Set 1'); // straight to the back-offs, no warm-up
+    // 6 × 60 kg last time is an est. 1RM of 72 kg; the top of 8–10 at that is 54 kg, so 52.5 kg.
+    await expect(page.getByRole('button', { name: 'Weight: 52.5, tap to type' })).toBeVisible();
+  });
+
+  test('a set logged too early can be put back as not done', async ({ page }) => {
+    const { tap } = await open(page, { seed: topAndBackoffs });
+    await tap('Start');
+    for (let i = 1; i <= 3; i++) await tap('Log warm-up ' + i);
+    await tap('Log set 1'); // the top set
+    await tap('Log set 1'); // the first back-off, too early
+    await page.getByRole('button', { name: /^Set 1, 8 × 52\.5\. Tap to edit/ }).click();
+    await tap('Not done yet');
+    await expect(page.locator('#card .cardlab')).toHaveText('Set 1');
+    await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+    await expect(page.locator('#card .fval').nth(1)).toHaveText('52.5');
+  });
+
+  test('a set added by mistake is removed, not counted as skipped', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Start');
+    await tap('Add a set');
+    for (let i = 1; i <= 4; i++) { await tap('Log set ' + i); await tap('Skip rest'); }
+    await expect(page.locator('.actions .skip')).toHaveText('Remove');
+    await tap('Remove');
+    await expect(page.locator('.head')).toContainText('Back squat');
+    await tap('Finish'); await tap('Finish workout');
+    await expect(page.locator('.stats')).toContainText('4 sets');
+    await expect(page.locator('.stats')).toContainText('3 skipped'); // the squats, not the extra bench set
+  });
+
+  test('an exercise can be swapped for today, and one added, without touching the routine', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Start');
+    await page.locator('[data-a="openEx"]').first().click();
+    await tap('Swap for today');
+    await page.keyboard.type('Dumbbell press');
+    await page.locator('.sheet [data-a="pickEx"]').last().click();
+    await expect(page.locator('.head')).toContainText('Dumbbell press');
+    await expect(page.locator('.toast')).toContainText('today only');
+    await page.locator('[data-a="plan"]').click();
+    await tap('Add an exercise');
+    await page.keyboard.type('Face pull');
+    await page.locator('.sheet [data-a="pickEx"]').last().click();
+    await page.locator('[data-a="plan"]').click();
+    await expect(page.locator('.plr .plm-t b')).toHaveText(['Dumbbell press', 'Back squat', 'Face pull']);
+    await tap('Done');
+    await tap('Finish'); await tap('Discard workout'); await tap('Tap again to discard');
+    await tap('Edit');
+    await expect(page.locator('.blk').first()).toContainText('Bench press'); // the routine is as it was
+  });
+
+  test('a workout you forgot to finish ends at your last set', async ({ page }) => {
+    const { tap } = await open(page, { seed: backup });
+    await tap('Start');
+    await tap('Log set 1');
+    await page.clock.fastForward('08:00:00');
+    await page.reload();
+    await page.getByRole('button', { name: 'Back to Today' }).click();
+    await expect(page.locator('.wcard')).toContainText('Last set 8 h ago');
+    await tap('Resume');
+    await tap('Finish'); await tap('Finish workout');
+    await expect(page.locator('.stats')).toContainText('1 min');
+  });
+
+  test('a timed hold runs one round at a time', async ({ page }) => {
+    const seed = JSON.parse(backup);
+    seed.routines[0].blocks.unshift({ kind: 'check', name: 'Handstand practice', items: [{ text: 'Wall hold', timer: 0.5, ticks: 3 }] });
+    const { tap } = await open(page, { seed: JSON.stringify(seed) });
+    await tap('Start');
+    await tap('Start 0:30 · 1 of 3');
+    await page.clock.fastForward('00:31');
+    await expect(page.getByRole('button', { name: 'Start 0:30 · 2 of 3' })).toBeVisible();
   });
 });
