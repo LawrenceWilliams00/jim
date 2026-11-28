@@ -2,7 +2,7 @@
 
 A simple gym tracker you install on your phone. You build routines from one shared list of exercises, log sets as you go, rest with a timer, and it suggests next time's weight from your history.
 
-Plain HTML, CSS and JavaScript with no build step. It works offline, and your data stays on the phone.
+Plain HTML, CSS and JavaScript with no build step. It works offline, and your data stays on the phone. It runs as a website you can install, or as an Android app built from the same code.
 
 ## Run it locally
 
@@ -28,7 +28,25 @@ The tests run on a Pixel 7 profile and at 360 px wide. They cover building a rou
 
 ## Install on Android
 
-Open that URL in Chrome, then go to **⋮ → Install app** (on some versions it's **Add to home screen → Install**). Launch it from the home screen and it runs full screen, even without signal.
+**The app (recommended):** on the phone, open the repo's **Releases** page on GitHub, download the newest `jim-x.y.z.apk` and open it. Chrome asks once to allow installing apps; say yes. A newer APK installs over the old one and keeps your data.
+
+**Or the website:** open the GitHub Pages URL in Chrome, then go to **⋮ → Install app**. It runs full screen, even without signal.
+
+## The Android app
+
+The app is the same code in a [Capacitor](https://capacitorjs.com) shell (`android/`, `capacitor.config.json`). On top of the website it:
+
+- saves a backup to **Documents/Jim** after every workout, and once a day when you open it, keeping the last 14. **Backup → Back up now** saves one straight away, and **Share backup** sends one anywhere.
+- sends a notification when your rest is up and the phone is locked or you're in another app. Allow notifications when asked. For alerts to the second, allow Jim under **Settings → Apps → Special access → Alarms & reminders**; **Settings** in Jim says whether they're on.
+- keeps the screen on during a workout, and buzzes properly.
+
+**Moving your data in from the website:** on the website, **Backup → Download backup**; in the app, **Backup → Restore from a file** and pick that file. The app and the website keep separate data.
+
+**A new version:** bump `version` in `package.json` and `APP_VERSION` in `app.js` (a test checks they match), push, then tag it: `git tag v1.0.1 && git push origin v1.0.1`. GitHub Actions builds a signed APK and attaches it to that release. Pushes to `main` that touch the app build an APK too, as a check, under the run's artifacts.
+
+**Signing:** every APK is signed with `android/jim-release.p12` so it can install over the last one. That file is encrypted (AES-256); its password is the `JIM_KEYSTORE_PASSWORD` secret under **Settings → Secrets and variables → Actions**. Keep a copy of the password somewhere safe: without it, a new APK can't update the installed app, and you'd have to uninstall it and restore from a backup.
+
+**Building it yourself:** `npm ci && node scripts/build-web.mjs && npx cap sync android`, then open `android/` in Android Studio.
 
 ## Plans
 
