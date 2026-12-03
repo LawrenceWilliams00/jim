@@ -21,8 +21,7 @@ get a routine back out as JSON.
   in an AI chat.
 - Fix: "Replace from JSON" on a routine or plan day, to swap all of its items
   for the pasted ones. Keep the routine's id so its history and plan place stay.
-- Open question: does "existing workout" also mean today's workout while it's
-  in progress, or only the saved routine?
+- Scope: saved routines only, not a workout that's in progress.
 
 ## 3. No way back after tapping Done on a warm-up checklist by mistake
 
