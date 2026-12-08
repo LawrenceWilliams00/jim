@@ -58,6 +58,28 @@ and icons. The paper screens have no top inset (`.paperscreen` pads 16px and
 ignores `env(safe-area-inset-top)`), and the status bar is transparent, so
 content scrolls underneath it.
 
+- Seen again on the Progress hub ("This week" under the clock).
 - Fix: pad the top of every screen by the status bar height in the app, and
   keep a solid strip behind the status bar so scrolled content doesn't show
   through. Check the green screens and sheets too.
+
+## 6. Sort the lifts
+
+Lifts on the Progress hub (top 4) and the All lifts page follow routine order
+(`liftRank`), so a lift done once can sit above one done nine times.
+
+- Fix: a sort option on All lifts: Most done, Recent, A–Z, Routine order.
+  Remember the choice.
+- The hub's top 4 use the same sort.
+- Watch out: plain "most sessions ever" keeps an old lift you've dropped at
+  the top forever. Better: most sessions in the last 8 weeks, with all-time
+  as the tiebreak.
+
+## 7. Bodyweight lifts fall as bodyweight falls
+
+Pull-up's est. 1RM counts bodyweight from the weigh-in at the time
+(`bwAt`), so while cutting, the same reps score lower. Pull-up showed −1 on
+the hub, which can be the scale moving rather than strength.
+
+- Consider: say "counts bodyweight" on the hub row too, or default bodyweight
+  lifts to reps (or added weight) so a cut doesn't look like going backwards.
