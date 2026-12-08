@@ -58,7 +58,8 @@ and icons. The paper screens have no top inset (`.paperscreen` pads 16px and
 ignores `env(safe-area-inset-top)`), and the status bar is transparent, so
 content scrolls underneath it.
 
-- Seen again on the Progress hub ("This week" under the clock).
+- Seen again on the Progress hub ("This week" under the clock), and on the
+  green workout screen (the top bar with the timer and Finish sits under it).
 - Fix: pad the top of every screen by the status bar height in the app, and
   keep a solid strip behind the status bar so scrolled content doesn't show
   through. Check the green screens and sheets too.
@@ -83,3 +84,15 @@ the hub, which can be the scale moving rather than strength.
 
 - Consider: say "counts bodyweight" on the hub row too, or default bodyweight
   lifts to reps (or added weight) so a cut doesn't look like going backwards.
+
+## 8. See an exercise's history from the workout list
+
+In "This workout", an upcoming row is one big Do now button, and done or
+current rows don't respond. History is only reachable by tapping the name of
+the exercise you're on, so you can't look up Squat while still benching.
+
+- Fix: tapping a row's name opens that exercise's sheet (last time, recent
+  sessions, the link to its progress page, notes) on top of the list, with
+  back returning to the list. Do now becomes its own button, not the whole row.
+- Works for done, current, upcoming and skipped rows, and for each exercise in
+  a superset.
