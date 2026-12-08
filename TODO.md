@@ -33,3 +33,31 @@ sets can be fixed by tapping their row, but checklists can't.
 - Fix: be able to reopen a finished checklist from the workout list.
 - Consider: when items are still unticked, label the button "Skip the rest"
   or ask first, so Done can't be read as "done with this item".
+
+## 4. Volume option on an exercise's progress page
+
+Add Volume next to Est. 1RM and Top weight.
+
+- Volume = kg × reps summed over the working sets (warm-ups left out). For
+  lifts with no load, total reps instead.
+- The weekly line is the week's total, not its best session, with a dot for
+  each session. The current week is still filling up, so show it as in
+  progress rather than dropping it like the best-of-week line does.
+- Why it matters: lateral raise, 1 Dec → 8 Dec. Est. 1RM fell 9.8 → 9.6 → 9.3,
+  but volume was 273 → 273 → 280 kg (all at 7 kg). At a fixed weight with high
+  reps, est. 1RM mostly tracks the first set; volume shows the total work.
+- Consider: Volume as the default view for high-rep lifts (the ones that
+  currently default to Est. 1RM with a median of 10–12 reps).
+- Not the same as the volume in kg removed from the summary: there it added
+  up different lifts. Within one lift the kg are comparable.
+
+## 5. Screens run under the status bar in the Android app
+
+Seen in a screenshot of the Lateral raise page: the title sits under the clock
+and icons. The paper screens have no top inset (`.paperscreen` pads 16px and
+ignores `env(safe-area-inset-top)`), and the status bar is transparent, so
+content scrolls underneath it.
+
+- Fix: pad the top of every screen by the status bar height in the app, and
+  keep a solid strip behind the status bar so scrolled content doesn't show
+  through. Check the green screens and sheets too.
