@@ -2,7 +2,11 @@
 
 Noted while using 0.0.2. Nothing fixed yet; it ships when there's enough.
 
-_Nothing yet._
+1. **"Add an item" in the checklist editor is misaligned.** The + sits above the text's centre line and the pair is
+   pushed to the left, unlike "Add an exercise", which is centred. The button is a plain `.ghost` with an inline icon;
+   it should use the same centred flex layout as `.ghost.addex`.
+   - Same screen: the item rows' boxes don't line up from row to row, because the right-hand chip ("5 min" vs "×1")
+     changes width and the other boxes shrink to fit. Long names get cut off ("Bodyweight squa…").
 
 # Done in 0.0.2
 
