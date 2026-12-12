@@ -1,6 +1,8 @@
-# Next release
+# Next: 0.0.3
 
-Nothing noted yet. Add what turns up while using the app.
+Noted while using 0.0.2. Nothing fixed yet; it ships when there's enough.
+
+_Nothing yet._
 
 # Done in 0.0.2
 
