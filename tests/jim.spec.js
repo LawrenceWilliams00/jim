@@ -400,7 +400,7 @@ test('the workout list does an exercise now, skips one, and brings it back', asy
   await tap('Start');
   await expect(page.locator('.head')).toContainText('Bench press');
   await page.locator('button.pips').click();
-  await tap('Back squat: do it now');
+  await tap('Do Back squat now');
   await expect(page.locator('.head'), 'squat jumps the queue, not to the end').toContainText('Back squat');
   await page.locator('button.pips').click();
   await expect(page.locator('.plr').nth(0)).toContainText('Back squat');
@@ -550,7 +550,7 @@ test('a new exercise reads cleanly before it has a weight, and the summary keeps
   const { tap } = await open(page, { seed: JSON.stringify(seed) });
   await tap('Start');
   await page.locator('button.pips').click();
-  await tap('Seated row: do it now');
+  await tap('Do Seated row now');
   await expect(page.locator('.row.pending').first()).toContainText('10 reps');
   await expect(page.locator('#scroll')).not.toContainText('— ×');
   await tap('Set a weight');
@@ -561,7 +561,7 @@ test('a new exercise reads cleanly before it has a weight, and the summary keeps
   await tap('Log set 1');
   await page.clock.fastForward(5_000);
   await page.locator('button.pips').click();
-  await tap('Bench press: do it now');
+  await tap('Do Bench press now');
   await tap('Log set 1');
   await tap('Finish'); await tap('Finish workout');
   await expect(page.locator('.xr').nth(0)).toContainText('Seated row');
@@ -721,7 +721,7 @@ test.describe('warm-ups', () => {
     await tap('Set a weight');
     await expect(page.locator('.sheet')).toContainText('Weight, warm-up 1');
     await tap('4'); await tap('0'); await tap('Done');
-    await tap('Log warm-up 1'); await tap('Skip'); await tap('Log set 1');
+    await tap('Log warm-up 1'); await tap('Remove'); await tap('Log set 1');
     await expect(page.locator('.sshead')).toContainText('Round 1 of 2');
   });
 
@@ -881,15 +881,24 @@ test.describe('progress and bodyweight', () => {
     const week = page.locator('.pcard', { hasText: 'This week' });
     await expect(week).toContainText('1 workout');
     await expect(week.locator('.chart'), 'workouts a week sit in the card').toHaveCount(1);
-    // Bench: 5 × 65 kg is an est. 1RM of 75.8 kg. Pull-ups count your 80 kg: 10 reps is 106.7 kg.
+    // Bench: 5 × 65 kg is an est. 1RM of 75.8 kg. Pull-ups with no weight added go by reps, since their est. 1RM
+    // counts your bodyweight and would fall on a cut; on its page it's there: 10 reps at 80 kg is 106.7 kg.
     await expect(page.locator('.lrow', { hasText: 'Bench press' })).toContainText('75.8 kg');
-    await expect(page.locator('.lrow', { hasText: 'Pull-up' })).toContainText('106.7 kg');
+    await expect(page.locator('.lrow', { hasText: 'Pull-up' })).toContainText('10 reps');
+    await expect(page.locator('.lrow', { hasText: 'Pull-up' })).toContainText('most reps');
     await expect(page.locator('.paperscreen'), 'no volume in kg').not.toContainText('kg lifted');
+    await page.locator('.lrow', { hasText: 'Pull-up' }).click();
+    await expect(page.locator('.chips2 button')).toHaveText(['Most reps', 'Est. 1RM', 'Volume']);
+    await tap('Est. 1RM');
+    await expect(page.locator('.hero-num')).toContainText('106.7');
+    await expect(page.locator('.hero-cap')).toContainText('drops as you lose weight');
+    await tap('Most reps');
+    await page.goBack();
 
     await page.locator('.lrow', { hasText: 'Bench press' }).click();
     await expect(page.locator('.ptitle')).toHaveText('Bench press');
     await expect(page.locator('.hero-num')).toContainText('75.8');
-    await expect(page.locator('.chips2 button')).toHaveText(['Est. 1RM', 'Top weight']);
+    await expect(page.locator('.chips2 button')).toHaveText(['Est. 1RM', 'Top weight', 'Volume']);
     await tap('Top weight');
     await expect(page.locator('.hero-num b')).toHaveText('65');
     await page.goBack();
@@ -1127,7 +1136,7 @@ test.describe('the Android app', () => {
     await expect(page.locator('.sheet')).toContainText('Jim saves a backup to Documents/Jim after every workout');
     await tap('Close');
     await tap('Settings');
-    await expect(page.locator('.version')).toHaveText('Jim 0.0.1 · Android app');
+    await expect(page.locator('.version')).toHaveText('Jim 0.0.2 · Android app');
     await expect(page.locator('.srow', { hasText: 'Alerts when the phone’s locked' })).toContainText('Can be late');
   });
 });
@@ -1153,4 +1162,168 @@ test('pasted JSON can have timed holds with rounds, and the same lift twice for 
   await expect(rows.nth(2)).toContainText('3 × 8–10');
   await rows.nth(0).click();
   await expect(page.locator('.ckchip')).toHaveText(['0:30 × 3', '5 min', '0:45 × 2']);
+});
+
+test.describe('from a week at the gym (0.0.2)', () => {
+  const at = t => new Date(t).getTime();
+  const withRoutine = (blocks, f) => { const s = JSON.parse(backup); s.routines = [{ id: 'rW', name: 'W', order: 0, updatedAt: 1, blocks }]; if (f) f(s); return JSON.stringify(s); };
+  const warmUp = { kind: 'check', name: 'Warm-up', items: [{ text: 'Bike', detail: '', ticks: 1, timer: 0 }, { text: 'Band pull-aparts', detail: '', ticks: 2, timer: 0 }] };
+  const bench = { kind: 'lift', exId: 'x-bench-press', sets: 3, lo: 4, hi: 6, range: true, rest: 0, warm: 2 };
+  const squat = { kind: 'lift', exId: 'x-back-squat', sets: 3, lo: 5, hi: 8, range: true, rest: 0, warm: 0 };
+
+  test('the app keeps clear of the status bar', async ({ page }) => {
+    await open(page, { seed: backup });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 30, bottom: 0, left: 0, right: 0 } });
+    await page.reload();
+    await expect(page.locator('.app')).toHaveCSS('padding-top', '30px');
+    expect((await page.locator('.h1').first().boundingBox()).y).toBeGreaterThanOrEqual(30);
+  });
+
+  test('a menu drags down to close; a short pull springs back, and a pull that starts on a button doesn’t press it', async ({ page }) => {
+    const { tap } = await open(page, { seed: withRoutine([bench, squat, { ...squat, exId: 'x-bench-press' }]) });
+    await tap('Start');
+    const drag = async (from, dy) => { const b = await from.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(450); };
+    await page.locator('button.pips').click();
+    await drag(page.locator('.sheet h2'), 30);
+    await expect(page.locator('.sheet')).toHaveCount(1);
+    await drag(page.locator('.sheet .grab'), 300);
+    await expect(page.locator('.sheet')).toHaveCount(0);
+    await page.locator('button.pips').click();
+    await drag(page.getByRole('button', { name: 'Do Back squat now' }), 300);
+    await expect(page.locator('.sheet')).toHaveCount(0);
+    await expect(page.locator('h1').first(), 'still on the bench').toContainText('Bench press');
+    // a full-screen editor doesn't move
+    await tap('Bench press', false);
+    await drag(page.locator('.sheet .topbar b'), 300);
+    await expect(page.locator('.sheet.form')).toHaveCount(1);
+  });
+
+  test('warm-ups can be added and taken out during a workout', async ({ page }) => {
+    const { tap } = await open(page, { seed: withRoutine([bench]) });
+    await tap('Start');
+    const warms = () => page.locator('#scroll .row.warm, #scroll .card.warmcard').count();
+    await expect.poll(warms).toBe(2);
+    await tap('Add a warm-up');
+    await expect.poll(warms).toBe(3);
+    await expect(page.locator('.actions .skip'), 'a warm-up is removed, not skipped').toHaveText('Remove');
+    await tap('Remove');
+    await expect(page.locator('.toast')).toContainText('Warm-up removed.');
+    await expect.poll(warms).toBe(2);
+    await tap('Undo');
+    await expect.poll(warms).toBe(3);
+    for (let i = 1; i <= 3; i++) await tap('Log warm-up ' + i);
+    await tap('Log set 1');
+    await expect(page.getByRole('button', { name: 'Add a warm-up' }), 'not once the working sets have started').toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add a set' })).toHaveCount(1);
+  });
+
+  test('a checklist’s Done names it, can be undone, and a finished one reopens from the list', async ({ page }) => {
+    const { tap } = await open(page, { seed: withRoutine([warmUp, bench]) });
+    await tap('Start');
+    await page.getByRole('button', { name: 'Bike' }).click();
+    await expect(page.locator('.actions .primary')).toHaveText('Warm-up done');
+    await tap('Warm-up done');
+    await expect(page.locator('h1').first()).toContainText('Bench press');
+    await expect(page.locator('.toast')).toContainText('Warm-up done.');
+    await tap('Undo');
+    await expect(page.locator('h1').first()).toHaveText('Warm-up');
+    await expect(page.getByRole('button', { name: 'Bike' }), 'ticks as they were').toHaveAttribute('aria-pressed', 'true');
+    await tap('Warm-up done');
+    await tap('Log warm-up 1');
+    await page.locator('button.pips').click();
+    await tap('Reopen Warm-up');
+    await expect(page.locator('h1').first()).toHaveText('Warm-up');
+    await tap('Warm-up done');
+    await expect(page.locator('#card'), 'back where you were').toContainText('Warm-up 2');
+  });
+
+  test('the workout list opens any exercise for its history and notes', async ({ page }) => {
+    const { tap } = await open(page, { seed: withRoutine([bench, squat, { ...squat, exId: 'x-bench-press', sets: 2 }]) });
+    await tap('Start');
+    await page.locator('button.pips').click();
+    await page.getByRole('button', { name: /^Back squat, 3 sets/ }).click();
+    await expect(page.locator('.sheet')).toHaveAttribute('aria-label', 'Back squat');
+    await expect(page.locator('.sheet .hrow')).toContainText(['6, 6, 6 @ 80 kg']);
+    await expect(page.locator('.sheet')).toContainText('Band on.');
+    await tap('Done');
+    await expect(page.locator('.sheet')).toHaveAttribute('aria-label', 'This workout');
+    await page.getByRole('button', { name: /^Back squat, 3 sets/ }).click();
+    await tap('Do this later');
+    await expect(page.locator('.sheet'), 'back on the list').toHaveAttribute('aria-label', 'This workout');
+    await expect(page.locator('.plr .plm-t b').last()).toContainText('Back squat');
+    await expect(page.locator('.plr.cur'), 'what you were doing stays put').toContainText('Bench press');
+  });
+
+  test('a routine copies out as JSON, and Replace from JSON swaps its items but keeps it', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { tap } = await open(page, { seed: withRoutine([warmUp, bench, squat]) });
+    await tap('Edit');
+    await page.getByRole('button', { name: 'Routine options' }).click();
+    await tap('Copy as JSON');
+    await expect(page.locator('.toast')).toContainText('Copied as JSON');
+    const o = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+    expect(o.name).toBe('W');
+    expect(o.items[0]).toEqual({ checklist: 'Warm-up', items: [{ text: 'Bike' }, { text: 'Band pull-aparts', rounds: 2 }] });
+    expect(o.items[1]).toMatchObject({ exercise: 'Bench press', sets: 3, reps: '4-6', rest: 0, warmups: 2 });
+
+    // changed in a chat: no warm-up, squat for 5 sets, a new curl
+    o.name = 'Upper'; o.items = [o.items[1], { ...o.items[2], sets: 5 }, { exercise: 'Curl', sets: 3, reps: '10-12', rest: 60 }];
+    await page.getByRole('button', { name: 'Routine options' }).click();
+    await tap('Replace from JSON');
+    await expect(page.locator('.sheet')).toContainText('Everything in W is swapped for what you paste');
+    await page.locator('.pastebox').fill(JSON.stringify({ plan: 'P', routines: [o, o] }));
+    await expect(page.locator('#paste-status')).toContainText('Paste just the one routine');
+    await page.locator('.pastebox').fill(JSON.stringify(o));
+    await tap('Done');
+    await expect(page.locator('.blk')).toHaveCount(3);
+    await expect(page.locator('.blk').nth(1)).toContainText('5 × 5–8');
+    await expect(page.locator('#r-name, .rname input, input').first()).toHaveValue('Upper');
+    const r = await page.evaluate(() => JSON.parse(localStorage.getItem('jim.v3')).routines);
+    expect(r.map(x => x.id), 'the same routine, so its history stays').toEqual(['rW']);
+    await tap('Undo');
+    await expect(page.locator('.blk')).toHaveCount(3);
+    await expect(page.locator('.blk').first()).toContainText('Warm-up');
+  });
+
+  test('Volume, a measure that sticks per lift, and the lifts in the order you choose', async ({ page }) => {
+    const lift = (exId, name, sets) => ({ kind: 'lift', exId, key: exId, name, step: 2.5, lo: 4, hi: 10, rest: 0, sets: sets.map(([reps, kg]) => ({ kind: 'work', reps, kg, done: true, skipped: false, touched: true, type: 0 })) });
+    const sess = (id, when, blocks) => ({ id, routineId: 'rA', name: 'Day A', startedAt: at(when) - 3600e3, endedAt: at(when), updatedAt: at(when), blocks });
+    const seed = withRoutine([bench, squat], s => {
+      Object.assign(s.exercises, { 'x-curl': { id: 'x-curl', name: 'Curl', step: 1, updatedAt: 1 }, 'x-deadlift': { id: 'x-deadlift', name: 'Deadlift', step: 2.5, updatedAt: 1 }, 'x-row': { id: 'x-row', name: 'Row', step: 2.5, updatedAt: 1 } });
+      const b = kg => lift('x-bench-press', 'Bench press', [[5, kg], [5, kg]]);
+      s.sessions = [
+        sess('a1', '2026-07-01T18:00:00', [lift('x-deadlift', 'Deadlift', [[5, 100]])]), sess('a2', '2026-07-08T18:00:00', [lift('x-deadlift', 'Deadlift', [[5, 100]])]), sess('a3', '2026-07-15T18:00:00', [lift('x-deadlift', 'Deadlift', [[5, 100]])]),
+        sess('b1', '2026-10-13T18:00:00', [b(60)]), sess('b2', '2026-10-14T18:00:00', [lift('x-back-squat', 'Back squat', [[5, 80]])]), sess('b3', '2026-10-15T18:00:00', [b(60)]),
+        sess('b4', '2026-10-20T18:00:00', [b(62.5)]), sess('b5', '2026-10-21T18:00:00', [lift('x-back-squat', 'Back squat', [[5, 80]])]),
+        sess('b6', '2026-10-26T18:00:00', [lift('x-row', 'Row', [[8, 50]])]), sess('b7', '2026-10-27T18:00:00', [b(65), lift('x-curl', 'Curl', [[10, 12]])]),
+      ];
+    });
+    const { tap } = await open(page, { seed });
+    await page.locator('.tabbar').getByRole('button', { name: 'Progress' }).click();
+    const names = () => page.locator('.lrow .ln b').allInnerTexts();
+    await expect.poll(names, 'most done lately first; an old favourite you dropped goes last').toEqual(['Bench press', 'Back squat', 'Curl', 'Row']);
+    await tap('All 5');
+    await expect.poll(names).toEqual(['Bench press', 'Back squat', 'Curl', 'Row', 'Deadlift']);
+    await tap('A–Z');
+    await expect.poll(names).toEqual(['Back squat', 'Bench press', 'Curl', 'Deadlift', 'Row']);
+    await tap('Recent');
+    await expect.poll(names).toEqual(['Bench press', 'Curl', 'Row', 'Back squat', 'Deadlift']);
+    await page.reload();
+    await page.locator('.tabbar').getByRole('button', { name: 'Progress' }).click();
+    await tap('All 5');
+    await expect.poll(names, 'the sort is remembered').toEqual(['Bench press', 'Curl', 'Row', 'Back squat', 'Deadlift']);
+
+    // Bench volume: 1,200 kg the week of 12 Oct (two sessions), 625 the next, and 650 so far this week.
+    await page.locator('.lrow', { hasText: 'Bench press' }).click();
+    await tap('Volume');
+    await expect(page.locator('.hero-num b')).toHaveText('625');
+    await expect(page.locator('.hero-cap')).toContainText('Total kg × reps each week');
+    await expect(page.locator('.hero-cap')).toContainText('This week so far: 650 kg');
+    await expect(page.locator('.legend')).toContainText('This week so far');
+    await expect(page.locator('.sess').first()).toContainText('650 kg');
+    await page.goBack();
+    await expect(page.locator('.lrow', { hasText: 'Bench press' }), 'the list shows the lift the way you last looked at it').toContainText('625 kg');
+    await expect(page.locator('.lrow', { hasText: 'Bench press' })).toContainText('volume a week');
+  });
 });

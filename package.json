@@ -1,6 +1,6 @@
 {
   "name": "jim",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Jim: a simple gym tracker you can install on your phone.",
   "type": "module",

@@ -3,7 +3,8 @@
 @font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/bricolage-grotesque-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/bricolage-grotesque-latin-700-normal.woff2') format('woff2'); }
 
-/* Layout: one phone-width column. Cream paper to plan and look back, forest green to train. */
+/* Layout: one phone-width column. Cream paper to plan and look back, forest green to train.
+   In the app the page runs under a see-through status bar: .app pads its top by the bar's height and the body colour fills the strip. */
 :root {
   --paper: #F7EBC4; --paper-2: #EDE0B5; --paper-line: #D8CCA2; --ink: #0E3A24; --ink-2: #4E5E48; --gold-ink: #7A5812;
   --forest: #0E3A24; --rest: #0B2F1D; --raised: #18492F; --line: #2A5A3F; --line-rest: #24503A; --track: #1E4A33;
@@ -28,7 +29,7 @@ h1, h2 { text-wrap: balance; }
 svg { flex: none; }
 .dim { color: var(--cream-2); }
 .small { font-size: 13px; }
-.app { position: relative; height: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; overflow: clip; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app { position: relative; box-sizing: border-box; height: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; padding-top: env(safe-area-inset-top, 0px); display: flex; flex-direction: column; overflow: hidden; overflow: clip; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app input, .app textarea { -webkit-user-select: text; user-select: text; }
 /* Pressed feedback: without it a tap feels like it didn't land. */
 button:active:not(:disabled) { opacity: 0.7; }
@@ -80,6 +81,7 @@ button.pips { min-height: 44px; margin: -4px 0; }
 .card-h b { font-size: 15px; }
 .sq { width: 44px; height: 44px; border-radius: 12px; background: var(--forest); display: flex; align-items: center; justify-content: center; flex: none; }
 .typebtn { height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; color: var(--cream-2); margin: 0 auto; }
+.addrow { display: flex; flex-wrap: wrap; column-gap: 24px; }
 .addbtn { height: 44px; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--cream-2); }
 .actions { flex: none; display: flex; align-items: center; gap: 8px; padding-top: 8px; }
 .skip { flex: none; width: 84px; height: 56px; border-radius: 14px; font-size: 17px; font-weight: 500; color: var(--cream-2); text-align: center; }
@@ -183,7 +185,7 @@ button.pips { min-height: 44px; margin: -4px 0; }
 .sheetwrap { position: absolute; inset: 0 0 var(--kb, 0px) 0; z-index: 20; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); width: 100%; }
 /* A sheet is a fixed header, a body that scrolls, and a fixed footer, so the field you're typing in and Done stay put. */
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; max-height: min(92%, calc(var(--vvh, 100dvh) - 16px)); display: flex; flex-direction: column; overflow: hidden; background: var(--raised); color: var(--cream); border-radius: 24px 24px 0 0; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; max-height: min(92%, calc(var(--vvh, 100dvh) - 16px - env(safe-area-inset-top, 0px))); display: flex; flex-direction: column; overflow: hidden; background: var(--raised); color: var(--cream); border-radius: 24px 24px 0 0; }
 .sh-h, .sh-b, .sh-f { padding-left: max(var(--gut), env(safe-area-inset-left, 0px)); padding-right: max(var(--gut), env(safe-area-inset-right, 0px)); }
 .sh-h { flex: none; padding-top: 10px; padding-bottom: 2px; transition: box-shadow 0.15s; }
 .form .namerow { margin-top: 4px; }
@@ -305,6 +307,8 @@ textarea { min-height: 96px; resize: vertical; }
 .plm-t b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plm-t .sub { display: block; font-size: 13px; color: var(--cream-2); }
 .plr.done .plm-t b, .plr.skipped .plm-t b { color: var(--cream-2); font-weight: 500; }
+.plnowb { flex: none; height: 44px; display: flex; align-items: center; }
+.plm .nw svg { opacity: 0.6; }
 .plnow { flex: none; height: 32px; padding: 0 12px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--gold); display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--gold); }
 .sq.ghosty { background: transparent; }
 .plx { flex: none; min-width: 48px; height: 44px; padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--cream-2); }
@@ -482,6 +486,7 @@ textarea { min-height: 96px; resize: vertical; }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--ink); vertical-align: middle; margin-right: 6px; }
 .legend i.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--ink-2); opacity: .5; }
 .legend i.gold { background: var(--gold); width: 8px; height: 8px; border-radius: 4px; }
+.legend i.ring { width: 8px; height: 8px; border-radius: 5px; background: none; box-shadow: inset 0 0 0 2px var(--ink); }
 .legend i.dash { background: repeating-linear-gradient(90deg, var(--gold-ink) 0 4px, transparent 4px 7px); }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-top: 18px; border-top: 1px solid var(--paper-line); }
 .facts > div { padding: 12px 0; border-bottom: 1px solid var(--paper-line); min-width: 0; }
@@ -504,6 +509,7 @@ textarea { min-height: 96px; resize: vertical; }
 .weeksw { display: flex; align-items: center; justify-content: space-between; margin: 12px -12px 0; }
 .weeksw button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); }
 .weeksw b { font-size: 17px; text-align: center; }
+.sheet .pastenote { margin-top: 2px; color: var(--cream-2); }
 .note2 { margin-top: 12px; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .note2.tight { margin-top: 6px; }
 .bigbtn { width: 100%; height: 52px; margin-top: 16px; border-radius: 14px; background: var(--ink); color: var(--paper); font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -526,6 +532,8 @@ textarea { min-height: 96px; resize: vertical; }
 .cline { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .cline.thin { stroke-width: 2; }
 .cend { fill: var(--ink); }
+.cpart { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.cpartl { stroke-dasharray: 4 4; opacity: .6; }
 .cgold { fill: var(--gold); stroke: var(--paper); stroke-width: 2; }
 .cbar { fill: var(--ink); }
 .cbar.hl { fill: var(--gold); }

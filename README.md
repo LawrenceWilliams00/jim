@@ -56,6 +56,8 @@ A plan is a folder of routines, such as Push Pull Legs. On Today, **New plan** m
 
 Make a new routine and tap **Paste JSON**, or open a plan and tap **Add → Paste JSON**. **Copy example** puts a sample on the clipboard: give it to an AI chat with your plan, then paste back the answer. **Paste** reads it from the clipboard, and you see what it found before you tap **Done**.
 
+To change a routine you already have, its **•••** menu has **Copy as JSON** (give that to the chat with what you want changed) and **Replace from JSON**, which swaps all its items for the pasted ones. It stays the same routine, so its history and its place in the plan are kept, and **Undo** puts it back. A plan's **•••** menu has **Copy as JSON** for all its routines at once.
+
 One routine:
 
 ```json
@@ -89,11 +91,15 @@ A whole plan is a list of routines: `{ "plan": "Four-day plan", "routines": [ { 
 
 ## During a workout
 
-- **Equipment busy:** the workout list (tap the bars at the top) does any exercise now, skips one, or brings it back. An exercise's sheet (tap its name) has **Do this later**.
+- **Equipment busy:** the workout list (tap the bars at the top) does any exercise now, skips one, or brings it back. An exercise's sheet has **Do this later**.
+- **What did I do last time?** Tap any exercise's name, on the workout list or at the top of the screen, for its history, notes and a way into its Progress page.
+- **Menus** close with a drag down, as well as a tap outside them or the back gesture.
 - **Swap for today:** an exercise's sheet swaps it for another just for this workout. What you've already done of it stays; the routine doesn't change. To change it for good, use **Change** in the routine editor.
 - **Add an exercise** at the bottom of the workout list puts an extra one at the end, for today only.
 - **Top set, then back-offs:** add the same exercise twice to a routine with different rep ranges (say 1 × 4–6, then 3 × 8–10). The second one skips warm-ups, and the first time it starts from your est. 1RM.
 - **Logged by mistake:** tap a logged set (or **Edit** on the rest screen), then **Not done yet**. A set you added and don't want: **Remove**, where Skip was.
+- **Warm-ups:** **Add a warm-up** (under the sets, until your first working set) adds one: before you start, the steps are worked out again with one more. A warm-up you don't need is **Remove**d rather than skipped, with **Undo**.
+- **Checklists:** the button says what it finishes (**Warm-up done**), and **Undo** brings it back if you tapped it too soon. A finished checklist can also be reopened from the workout list.
 - **Timed holds:** a checklist item can be a timer with rounds (3 × 0:30). **Start** runs one round at a time.
 - **Forgot to finish:** if you finish a workout more than 45 minutes after your last set, it ends at that set, so the time is right. After 12 hours it's finished for you.
 
@@ -120,7 +126,9 @@ An exercise's sheet in the routine editor has its **Notes** (the same notes you 
 Two tabs along the bottom: **Today** and **Progress**.
 
 - **Bodyweight**: log it from the row at the top of Today, once a day (logging again changes it). Jim shows a smoothed line, the change a week (over up to 4 weeks, once there are 10 days of weigh-ins), and how long to your goal. Tap any weigh-in on the Bodyweight page to change or delete it.
-- **Lifts** are measured by estimated 1RM (weight × (1 + reps / 30), the best set each week). Lifts you do for more than 12 reps are measured by your top set instead, since the estimate isn't worth much that high. Lifts with **Bodyweight** equipment count your bodyweight that day plus anything added.
+- **Lifts** are measured by estimated 1RM (weight × (1 + reps / 30), the best set each week). Lifts you do for more than 12 reps are measured by your top set instead, since the estimate isn't worth much that high. **Bodyweight** lifts done with no weight added are measured by most reps: their est. 1RM counts your bodyweight that day, so it falls as you lose weight even when you're doing the same reps.
+- **Volume** on a lift's page is kg × reps over the working sets, added up for each week (total reps for bodyweight lifts). This week shows apart, as "so far". Whatever you pick on a lift's page is how it shows in the Lifts list from then on.
+- **The Lifts list** sorts by **Most done** (sessions in the last 8 weeks, so a lift you've dropped sinks), **Recent**, **A–Z** or **Routine order**. The four on Progress follow the same order.
 - This week's point on a lift's line only shows once it beats last week, so a light day early in the week doesn't look like going backwards.
 - **This week**: workouts against your plan (one per routine in it), working sets and time, and workouts a week over the last 8 weeks.
 - **Records** show on the summary when you finish: a session that beats every earlier one for that lift on its est. 1RM, its heaviest weight, or more reps than ever at that weight or heavier. Your first session with a lift isn't a record. Records are also the gold dots on a lift's chart.
