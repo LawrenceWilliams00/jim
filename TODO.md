@@ -1,12 +1,36 @@
-# Next: 0.0.3
+# Next: 0.1.1
 
-Noted while using 0.0.2. Nothing fixed yet; it ships when there's enough.
+Noted while using 0.0.2, still open. It ships when there's enough.
 
 1. **"Add an item" in the checklist editor is misaligned.** The + sits above the text's centre line and the pair is
    pushed to the left, unlike "Add an exercise", which is centred. The button is a plain `.ghost` with an inline icon;
    it should use the same centred flex layout as `.ghost.addex`.
    - Same screen: the item rows' boxes don't line up from row to row, because the right-hand chip ("5 min" vs "×1")
      changes width and the other boxes shrink to fit. Long names get cut off ("Bodyweight squa…").
+
+# Done in 0.1.0
+
+The redesign: Iron's layout, with a choice of three themes. Designed on the Round 3 canvas.
+
+1. **Themes.** Settings has Jim (the default: cream to plan, green to train), Night (black and amber) and Iron (warm
+   charcoal and ember, slab numbers). The fonts are bundled, so they work offline.
+2. **Exercise tabs.** The bars at the top of a workout are now one tab per exercise, each filling as its sets are done.
+   Tap them for the workout list, as before.
+3. **The set table.** An exercise shows all its sets with the last two times at this rep range in columns, and the
+   volume at the bottom. The set you're on still opens in place, under the last one done.
+4. **Top set and back-offs are one exercise.** Same lift twice in a row: one tab, one table, sets named Top set and
+   Back-off 1, 2, 3 (buttons too: Log top set). Progress counts them as one session, so session counts and est. 1RM are
+   right.
+5. **Swap on the set screen.** Exercises you've swapped this one for before are listed first. Do this later is gone:
+   drag an exercise you haven't started by its grip in the workout list instead.
+6. **Start an empty workout** from Today. Add exercises as you go; it doesn't finish by itself. A workout that isn't
+   from a routine can be saved as one from the summary.
+7. **Log a past workout.** Today's This week strip has the link: pick the day, start time, length and routine, then log
+   it with no rest timers. It's filed at that time.
+8. **Stuck lifts.** Same weight, a set short of the range two sessions running: the lift's page says so and offers
+   Drop about 10% next time, Change the range (2 lower, in every routine with it), or Keep going. The summary links to it.
+9. **Smaller things.** Only the latest record is gold on a lift's chart. The backup date on Today shows only once it's
+   more than a week old. Today's routine card names a lift once, not once per block.
 
 # Done in 0.0.2
 

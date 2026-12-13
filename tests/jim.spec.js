@@ -150,7 +150,7 @@ test('backs up to a file and restores from one', async ({ page }) => {
   const saved = JSON.parse(readFileSync(await download.path(), 'utf8'));
   expect(saved.routines.map(r => r.name)).toEqual(['Day A']);
   expect(saved.sessions).toHaveLength(1);
-  await expect(page.locator('.foot')).toContainText('Backed up');
+  await expect(page.locator('.foot > span'), 'a fresh backup needs no mention').toHaveText('');
 
   // Restoring the same file again adds nothing.
   await tap('Backup');
@@ -695,7 +695,8 @@ test.describe('warm-ups', () => {
     await expect(page.locator('#card .fval').nth(1)).toHaveText('20');
     await expect(page.locator('#card')).toContainText('empty bar');
     const r = (await rows(page)).map(t => t.replace(/\s+/g, ' '));
-    expect(r.slice(0, 3)).toEqual(['Warm-up 2 6 × 30 kg', 'Warm-up 3 3 × 42.5 kg', 'Warm-up 4 2 × 52.5 kg']);
+    // a table now: last time's columns (no warm-ups then) and tonight's
+    expect(r.slice(0, 3)).toEqual(['Warm-up 2 6 × 30', 'Warm-up 3 3 × 42.5', 'Warm-up 4 2 × 52.5']);
     // While warming up, the card says what the working sets will be.
     await expect(page.locator('#card .card-h')).toContainText('then 4, 4, 4, 4 @ 62.5 kg');
   });
@@ -1019,8 +1020,8 @@ test.describe('at the gym', () => {
     const { tap } = await open(page, { seed: topAndBackoffs });
     await tap('Start');
     for (let i = 1; i <= 3; i++) await tap('Log warm-up ' + i);
-    await tap('Log set 1'); // the top set: 4 × 62.5 kg
-    await expect(page.locator('#card .cardlab')).toHaveText('Set 1'); // straight to the back-offs, no warm-up
+    await tap('Log top set'); // 4 × 62.5 kg
+    await expect(page.locator('#card .cardlab')).toHaveText('Back-off 1'); // straight to the back-offs, no warm-up
     // 6 × 60 kg last time is an est. 1RM of 72 kg; the top of 8–10 at that is 54 kg, so 52.5 kg.
     await expect(page.getByRole('button', { name: 'Weight: 52.5, tap to type' })).toBeVisible();
   });
@@ -1029,12 +1030,12 @@ test.describe('at the gym', () => {
     const { tap } = await open(page, { seed: topAndBackoffs });
     await tap('Start');
     for (let i = 1; i <= 3; i++) await tap('Log warm-up ' + i);
-    await tap('Log set 1'); // the top set
-    await tap('Log set 1'); // the first back-off, too early
-    await page.getByRole('button', { name: /^Set 1, 8 × 52\.5\. Tap to edit/ }).click();
+    await tap('Log top set');
+    await tap('Log back-off 1'); // too early
+    await page.getByRole('button', { name: /^Back-off 1, 8 × 52\.5\. Tap to edit/ }).click();
     await tap('Not done yet');
-    await expect(page.locator('#card .cardlab')).toHaveText('Set 1');
-    await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+    await expect(page.locator('#card .cardlab')).toHaveText('Back-off 1');
+    await expect(page.getByRole('button', { name: 'Log back-off 1' })).toBeVisible();
     await expect(page.locator('#card .fval').nth(1)).toHaveText('52.5');
   });
 
@@ -1136,7 +1137,7 @@ test.describe('the Android app', () => {
     await expect(page.locator('.sheet')).toContainText('Jim saves a backup to Documents/Jim after every workout');
     await tap('Close');
     await tap('Settings');
-    await expect(page.locator('.version')).toHaveText('Jim 0.0.2 · Android app');
+    await expect(page.locator('.version')).toHaveText('Jim 0.1.0 · Android app');
     await expect(page.locator('.srow', { hasText: 'Alerts when the phone’s locked' })).toContainText('Can be late');
   });
 });
@@ -1248,9 +1249,15 @@ test.describe('from a week at the gym (0.0.2)', () => {
     await expect(page.locator('.sheet')).toContainText('Band on.');
     await tap('Done');
     await expect(page.locator('.sheet')).toHaveAttribute('aria-label', 'This workout');
-    await page.getByRole('button', { name: /^Back squat, 3 sets/ }).click();
-    await tap('Do this later');
-    await expect(page.locator('.sheet'), 'back on the list').toHaveAttribute('aria-label', 'This workout');
+    // Reorder by dragging a row's grip: squat goes to the end.
+    const grip = page.locator('.plr', { hasText: 'Back squat' }).locator('.grip');
+    const box = await grip.boundingBox(), last = await page.locator('.plr').last().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 20, { steps: 4 });
+    await page.mouse.move(box.x + box.width / 2, last.y + last.height - 4, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator('.sheet'), 'still on the list').toHaveAttribute('aria-label', 'This workout');
     await expect(page.locator('.plr .plm-t b').last()).toContainText('Back squat');
     await expect(page.locator('.plr.cur'), 'what you were doing stays put').toContainText('Bench press');
   });
@@ -1325,5 +1332,164 @@ test.describe('from a week at the gym (0.0.2)', () => {
     await page.goBack();
     await expect(page.locator('.lrow', { hasText: 'Bench press' }), 'the list shows the lift the way you last looked at it').toContainText('625 kg');
     await expect(page.locator('.lrow', { hasText: 'Bench press' })).toContainText('volume a week');
+  });
+});
+
+test.describe('0.1.0: one layout, three themes', () => {
+  const T = new Date('2026-10-28T08:00:00').getTime(), D = 864e5;
+  const done = (l, kind = 'work') => l.map(([reps, kg]) => ({ kind, reps, kg, done: true, skipped: false, touched: true, type: 0 }));
+  const blk = (exId, name, lo, hi, work) => ({ kind: 'lift', exId, key: exId, name, step: 2.5, lo, hi, rest: 120, sets: done(work) });
+  const sess = (id, at, blocks) => ({ id, routineId: 'rP', name: 'Push', startedAt: at - 36e5, endedAt: at, updatedAt: at, blocks });
+  const exs = () => Object.fromEntries([['x-bench', 'Bench press'], ['x-ohp', 'Overhead press'], ['x-dip', 'Weighted dips']].map(([id, name]) => [id, { id, name, step: 2.5, notes: '', updatedAt: 1 }]));
+  // Push: a bench top set and 3 back-offs, then overhead press and dips. Overhead press is stuck at 50 kg.
+  const push = { id: 'rP', name: 'Push', order: 0, updatedAt: 1, blocks: [
+    { kind: 'lift', exId: 'x-bench', sets: 1, lo: 4, hi: 6, range: true, rest: 180, warm: 0 },
+    { kind: 'lift', exId: 'x-bench', sets: 3, lo: 8, hi: 10, range: true, rest: 120, warm: 0 },
+    { kind: 'lift', exId: 'x-ohp', sets: 3, lo: 6, hi: 8, range: true, rest: 120, warm: 0 },
+    { kind: 'lift', exId: 'x-dip', sets: 3, lo: 8, hi: 12, range: true, rest: 90, warm: 0 }] };
+  const history = [
+    sess('s1', T - 9 * D, [blk('x-bench', 'Bench press', 4, 6, [[5, 90]]), blk('x-bench', 'Bench press', 8, 10, [[9, 72.5], [8, 72.5], [8, 72.5]]), blk('x-ohp', 'Overhead press', 6, 8, [[7, 50], [6, 50], [5, 50]])]),
+    sess('s2', T - 5 * D, [blk('x-bench', 'Bench press', 4, 6, [[6, 90]]), blk('x-bench', 'Bench press', 8, 10, [[10, 72.5], [9, 72.5], [8, 72.5]]), blk('x-ohp', 'Overhead press', 6, 8, [[7, 50], [6, 50], [4, 50]])]),
+  ];
+  const seed = (settings = {}, f) => { const s = { exercises: exs(), routines: [push], sessions: history, settings: { sound: true, rangeMode: true, lastBackup: T - D, ...settings }, plans: [], weights: [] }; if (f) f(s); return JSON.stringify(s); };
+  const stored = page => page.evaluate(() => ({ ...JSON.parse(localStorage.getItem('jim.v3')), sessions: JSON.parse(localStorage.getItem('jim.v3.sessions') || '[]') }));
+
+  test('Jim is the theme to start with; Night and Iron are in Settings, and the choice sticks', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'jim');
+    await tap('Settings');
+    await expect(page.locator('button.throw', { hasText: 'Jim' })).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('button.throw', { hasText: 'Iron' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'iron');
+    await expect(page.locator('button.throw', { hasText: 'Iron' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.fonts.load('600 16px "Zilla Slab"').then(f => f.length)), 'Iron’s slab face is bundled').toBeGreaterThan(0);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'iron');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#15120F');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('button.throw', { hasText: 'Night' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+    expect(await page.evaluate(() => document.fonts.load('500 16px "JetBrains Mono"').then(f => f.length)), 'Night’s numbers face is bundled').toBeGreaterThan(0);
+  });
+
+  test('a top set and its back-offs are one exercise: one tab, one table with the last two times', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await expect(page.locator('.hero4 .hx'), 'the routine says bench once').toHaveText('Bench press · Overhead press · Weighted dips');
+    await tap('Start');
+    await expect(page.locator('.tabs .tab')).toHaveCount(3);
+    await expect(page.locator('.tabs .tab.cur')).toHaveText('Bench');
+    await expect(page.locator('.thead')).toContainText('19 Oct');
+    await expect(page.locator('.thead')).toContainText('23 Oct');
+    await expect(page.locator('#card .cardlab')).toHaveText('Top set');
+    const r = (await page.locator('#scroll .row').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
+    expect(r).toEqual(['Back-off 1 9×72.5 10×72.5 10 × 72.5', 'Back-off 2 8×72.5 9×72.5 9 × 72.5', 'Back-off 3 8×72.5 8×72.5 8 × 72.5', 'VOLUME 2263 2498']);
+    await tap('Log top set');
+    await expect(page.locator('.screen')).toContainText('Top set: 4 × 92.5 kg');
+    await expect(page.locator('.screen')).toContainText('Next: back-off 1, 10 × 72.5 kg');
+    await tap('Skip rest');
+    await expect(page.locator('#card .cardlab')).toHaveText('Back-off 1');
+    await expect(page.locator('.tabs .tab.cur'), 'still the same tab').toHaveText('Bench');
+    await expect(page.locator('#scroll .row.vol')).toContainText('370');
+  });
+
+  test('Swap is on the set screen; what you swapped to before comes first next time', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await tap('Start');
+    await page.locator('button.pips').click();
+    await tap('Do Overhead press now');
+    await page.getByRole('button', { name: 'Swap Overhead press for today' }).click();
+    await expect(page.locator('.sheet')).toHaveAttribute('aria-label', 'Swap for today');
+    await expect(page.locator('.sheet .pickh'), 'no swaps yet, so a plain list').toHaveCount(0);
+    await expect(page.locator('.sheet .pickrow', { hasText: 'Overhead press' }), 'not itself').toHaveCount(0);
+    await tap('Weighted dips');
+    await expect(page.locator('h1').first()).toContainText('Weighted dips');
+    expect((await stored(page)).exercises['x-ohp'].swaps).toEqual(['x-dip']);
+  });
+
+  test('your recent swaps are listed first', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed({}, s => { s.exercises['x-ohp'].swaps = ['x-dip']; }) });
+    await tap('Start');
+    await page.locator('button.pips').click();
+    await tap('Do Overhead press now');
+    await page.getByRole('button', { name: 'Swap Overhead press for today' }).click();
+    await expect(page.locator('.sheet .pickh').first()).toHaveText('Your recent swaps');
+    await expect(page.locator('.sheet .picklist > *').nth(1)).toHaveText('Weighted dips');
+    await page.keyboard.type('bench');
+    await expect(page.locator('.sheet .pickh'), 'searching shows matches only').toHaveCount(0);
+  });
+
+  test('an empty workout runs until you finish it, and can be kept as a routine', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await tap('Start an empty workout');
+    await expect(page.locator('h1').first()).toHaveText('Empty workout');
+    await tap('Add an exercise');
+    await tap('Overhead press');
+    await expect(page.locator('h1').first()).toContainText('Overhead press');
+    for (let i = 1; i <= 3; i++) { await tap('Log set ' + i); if (i < 3) await tap('Skip rest'); }
+    await expect(page.locator('h1').first(), 'doesn’t finish by itself').toHaveText('What’s next?');
+    await tap('Finish');
+    await tap('Finish workout');
+    await tap('Save as a routine');
+    await expect(page.locator('.toast')).toContainText('Saved as a routine');
+    await expect(page.getByRole('button', { name: 'Save as a routine' })).toHaveCount(0);
+    const st = await stored(page), r = st.routines.find(x => x.id !== 'rP');
+    expect(r.name).toBe('New routine');
+    expect(r.blocks.map(b => [b.exId, b.sets, b.lo, b.hi])).toEqual([['x-ohp', 3, 6, 8]]);
+    expect(st.sessions.find(s => s.name === 'Workout').routineId).toBe(r.id);
+  });
+
+  test('a past workout is filed at the day and time you give, with no rests', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await expect(page.locator('.sechead', { hasText: 'This week' })).toContainText('This week · 0 workouts');
+    await tap('Log a past workout');
+    await page.locator('#past-d').fill('2026-10-26');
+    await page.locator('#past-t').fill('17:30');
+    await tap('Start logging');
+    await expect(page.locator('.top-mid')).toContainText('Mon 26 Oct');
+    await tap('Log top set');
+    await expect(page.locator('#card .cardlab'), 'no rest timer').toHaveText('Back-off 1');
+    await tap('Finish');
+    await tap('Finish workout');
+    await tap('Done');
+    await expect(page.locator('.hist').first()).toContainText('Mon 26 Oct');
+    await expect(page.locator('.hist').first()).toContainText('60 min, 1 sets');
+    await expect(page.locator('.sechead', { hasText: 'This week' })).toContainText('This week · 1 workout');
+    await expect(page.locator('.wd.on')).toHaveCount(1);
+    const s = (await stored(page)).sessions.find(x => x.id !== 's1' && x.id !== 's2');
+    expect(new Date(s.startedAt).getHours() * 60 + new Date(s.startedAt).getMinutes()).toBe(17 * 60 + 30);
+    expect(s.endedAt - s.startedAt).toBe(60 * 60000);
+  });
+
+  test('a lift stuck at the same weight gets a note with ways out; dropping sets where it starts next time', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await tap('Progress');
+    await expect(page.locator('.lrow', { hasText: 'Bench press' }), 'a top set and back-offs are one session').toContainText('2 sessions');
+    await page.locator('.lrow', { hasText: 'Overhead press' }).click();
+    await expect(page.locator('.stall')).toContainText('Stuck at 50 kg');
+    await expect(page.locator('.stall')).toContainText('Set 3 fell short of 6 reps');
+    await expect(page.locator('.stall')).toContainText('Change to 4–6 reps');
+    await page.locator('.stallb', { hasText: 'Drop to 45 kg' }).click();
+    await expect(page.locator('.toast')).toContainText('Overhead press starts at 45 kg next time.');
+    await expect(page.locator('.stall'), 'put away once decided').toHaveCount(0);
+    await page.reload();
+    await tap('Start');
+    await page.locator('button.pips').click();
+    await tap('Do Overhead press now');
+    await expect(page.locator('#card .fval').nth(1)).toHaveText('45');
+  });
+
+  test('changing the range moves every routine that has the lift at that range', async ({ page }) => {
+    const { tap } = await open(page, { seed: seed() });
+    await tap('Progress');
+    await page.locator('.lrow', { hasText: 'Overhead press' }).click();
+    await page.locator('.stallb', { hasText: 'Change to 4–6 reps' }).click();
+    await expect(page.locator('.toast')).toContainText('Now 4–6 reps in 1 place.');
+    const ohp = (await stored(page)).routines[0].blocks.find(b => b.exId === 'x-ohp');
+    expect([ohp.lo, ohp.hi]).toEqual([4, 6]);
+  });
+
+  test('the backup line shows only once a backup is over a week old', async ({ page }) => {
+    await open(page, { seed: seed({ lastBackup: T - 8 * D }) });
+    await expect(page.locator('.foot > span')).toContainText('Backed up');
   });
 });

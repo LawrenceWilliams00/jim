@@ -91,12 +91,15 @@ A whole plan is a list of routines: `{ "plan": "Four-day plan", "routines": [ { 
 
 ## During a workout
 
-- **Equipment busy:** the workout list (tap the bars at the top) does any exercise now, skips one, or brings it back. An exercise's sheet has **Do this later**.
+- **The set table:** an exercise shows all its sets, with the last two times you did it at this rep range in columns and the volume underneath. The set you're on opens in place, under the last one done.
+- **Equipment busy:** the workout list (tap the exercise tabs at the top) does any exercise now, skips one, or brings it back. Drag an exercise you haven't started by its grip to put it anywhere in the order.
 - **What did I do last time?** Tap any exercise's name, on the workout list or at the top of the screen, for its history, notes and a way into its Progress page.
 - **Menus** close with a drag down, as well as a tap outside them or the back gesture.
-- **Swap for today:** an exercise's sheet swaps it for another just for this workout. What you've already done of it stays; the routine doesn't change. To change it for good, use **Change** in the routine editor.
+- **Swap for today:** **Swap** at the top of the set screen (or in an exercise's sheet) swaps it for another just for this workout. What you've swapped it for before is listed first. What you've already done of it stays; the routine doesn't change. To change it for good, use **Change** in the routine editor.
 - **Add an exercise** at the bottom of the workout list puts an extra one at the end, for today only.
-- **Top set, then back-offs:** add the same exercise twice to a routine with different rep ranges (say 1 × 4–6, then 3 × 8–10). The second one skips warm-ups, and the first time it starts from your est. 1RM.
+- **Top set, then back-offs:** add the same exercise twice to a routine with different rep ranges (say 1 × 4–6, then 3 × 8–10). In a workout they're one exercise: one tab, one table, with sets named Top set and Back-off 1, 2, 3. The back-offs skip warm-ups, and the first time they start from your est. 1RM.
+- **No routine:** **Start an empty workout** on Today, and add exercises as you go. It doesn't finish by itself. The summary can save it as a routine.
+- **Forgot to log one:** **Log a past workout** (by This week on Today) takes the day, start time, length and routine, then runs without rest timers. It's filed at that time.
 - **Logged by mistake:** tap a logged set (or **Edit** on the rest screen), then **Not done yet**. A set you added and don't want: **Remove**, where Skip was.
 - **Warm-ups:** **Add a warm-up** (under the sets, until your first working set) adds one: before you start, the steps are worked out again with one more. A warm-up you don't need is **Remove**d rather than skipped, with **Undo**.
 - **Checklists:** the button says what it finishes (**Warm-up done**), and **Undo** brings it back if you tapped it too soon. A finished checklist can also be reopened from the workout list.
@@ -131,18 +134,20 @@ Two tabs along the bottom: **Today** and **Progress**.
 - **The Lifts list** sorts by **Most done** (sessions in the last 8 weeks, so a lift you've dropped sinks), **Recent**, **A–Z** or **Routine order**. The four on Progress follow the same order.
 - This week's point on a lift's line only shows once it beats last week, so a light day early in the week doesn't look like going backwards.
 - **This week**: workouts against your plan (one per routine in it), working sets and time, and workouts a week over the last 8 weeks.
-- **Records** show on the summary when you finish: a session that beats every earlier one for that lift on its est. 1RM, its heaviest weight, or more reps than ever at that weight or heavier. Your first session with a lift isn't a record. Records are also the gold dots on a lift's chart.
+- **Records** show on the summary when you finish: a session that beats every earlier one for that lift on its est. 1RM, its heaviest weight, or more reps than ever at that weight or heavier. Your first session with a lift isn't a record. The latest record is the gold dot on a lift's chart.
 - The summary shows each lift against last time: the weight if it changed, otherwise the reps.
+- **Stuck**: when a lift is at the same weight and a set fell short of the bottom of its range two sessions running, its page says so and offers **Drop** about 10% next time, **Change** the range to 2 lower (in every routine with the lift at that range), or **Keep going**. The summary links to it.
 - **Fixing a past workout**: tap it under Recent on Today, then tap a set to change its weight or reps.
 - **An exercise's Progress page** opens from its sheet during a workout or in the routine editor, and back returns you there.
 - **Waist** (optional, turn on in Settings): a weekly measurement on the Bodyweight page, with its change over about 4 weeks.
-- **Settings** (from the bottom of Today): the bodyweight average (**7-day**, or **Weighted**, where recent weigh-ins count most), waist tracking, your goal weight, sound, and backup.
+- **Settings** (from the bottom of Today): the **Theme** (Jim, the default; Night, black and amber; Iron, warm charcoal and ember), the bodyweight average (**7-day**, or **Weighted**, where recent weigh-ins count most), waist tracking, your goal weight, sound, and backup.
 
 ## Your data
 
 - Everything is stored in Chrome's storage for this site on the phone, under the keys `jim.v3` and `jim.v3.sessions`. Uninstalling the app or clearing Chrome's data for the site deletes it.
 - To back up, go to **Today → Backup → Download backup**, which saves a JSON file with your weigh-ins and waist measurements too. **Restore from a file** merges a backup in: anything missing is added, and where both copies have an item the newer one wins.
 - There's no sync between devices. Use a backup file to move your data across.
+- Today shows when you last backed up only once it's more than a week ago (or never, with workouts to lose).
 - Once there are 5 workouts since your last backup and it's 2 weeks old (or there's never been one), the summary after a workout says so, with a link to back up.
 
 ## Updating
@@ -158,7 +163,7 @@ Bump `VERSION` in `sw.js`, then push to `main`. The next time the app opens, it 
 | `app.js` | State, workout logic, screens and sheets. Every change rebuilds the app's HTML, and buttons call actions through `data-a` attributes mapped in the `A` object. |
 | `sw.js` | The offline cache. |
 | `manifest.webmanifest`, `icons/` | What Android needs to install it. |
-| `fonts/` | Bricolage Grotesque, under the SIL Open Font License (see `fonts/OFL.txt`). |
+| `fonts/` | Bricolage Grotesque (Jim), Space Grotesk and JetBrains Mono (Night), Source Sans 3 and Zilla Slab (Iron), all under the SIL Open Font License (`fonts/OFL*.txt`). |
 | `tests/` | Playwright tests, a fixture, and a small static server. |
 
 ## Known limits
