@@ -2,7 +2,7 @@
 // and refreshed from the network in the background, so a new deploy shows up on the next open.
 // Bump VERSION on every deploy: the app sees the new worker, fetches fresh files and reloads itself
 // (straight away on the Today screen, otherwise the next time it's put in the background).
-const VERSION = 'jim-24';
+const VERSION = 'jim-25';
 const FILES = [
   './',
   './index.html',
@@ -17,6 +17,20 @@ const FILES = [
   './fonts/bricolage-grotesque-latin-500-normal.woff2',
   './fonts/bricolage-grotesque-latin-600-normal.woff2',
   './fonts/bricolage-grotesque-latin-700-normal.woff2',
+  './fonts/space-grotesk-latin-400-normal.woff2',
+  './fonts/space-grotesk-latin-500-normal.woff2',
+  './fonts/space-grotesk-latin-600-normal.woff2',
+  './fonts/space-grotesk-latin-700-normal.woff2',
+  './fonts/jetbrains-mono-latin-400-normal.woff2',
+  './fonts/jetbrains-mono-latin-500-normal.woff2',
+  './fonts/jetbrains-mono-latin-700-normal.woff2',
+  './fonts/zilla-slab-latin-500-normal.woff2',
+  './fonts/zilla-slab-latin-600-normal.woff2',
+  './fonts/zilla-slab-latin-700-normal.woff2',
+  './fonts/source-sans-3-latin-400-normal.woff2',
+  './fonts/source-sans-3-latin-500-normal.woff2',
+  './fonts/source-sans-3-latin-600-normal.woff2',
+  './fonts/source-sans-3-latin-700-normal.woff2',
 ];
 
 self.addEventListener('install', event => {
